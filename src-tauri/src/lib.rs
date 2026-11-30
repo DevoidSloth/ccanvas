@@ -2,6 +2,7 @@
 mod editor;
 mod files;
 mod media;
+mod nowplaying;
 mod plan_usage;
 mod pty;
 mod term_profile;
@@ -44,6 +45,8 @@ fn install_menu(app: &tauri::App) -> tauri::Result<()> {
     let close = MenuItemBuilder::with_id("close-widget", "Close")
         .accelerator("CmdOrCtrl+W")
         .build(app)?;
+    let check_updates =
+        MenuItemBuilder::with_id("check-updates", "Check for Updates…").build(app)?;
     let mut menu = MenuBuilder::new(app);
     if cfg!(target_os = "macos") {
         let name = app.package_info().name.clone();
@@ -53,6 +56,7 @@ fn install_menu(app: &tauri::App) -> tauri::Result<()> {
         menu = menu.item(
             &SubmenuBuilder::new(app, name)
                 .about(None)
+                .item(&check_updates)
                 .separator()
                 .item(&settings)
                 .separator()
@@ -66,7 +70,7 @@ fn install_menu(app: &tauri::App) -> tauri::Result<()> {
                 .build()?,
         );
     }
-    let menu = menu
+    menu = menu
         .item(&SubmenuBuilder::new(app, "File").item(&close).build()?)
         .item(
             &SubmenuBuilder::new(app, "Edit")
@@ -86,14 +90,24 @@ fn install_menu(app: &tauri::App) -> tauri::Result<()> {
                 .separator()
                 .fullscreen()
                 .build()?,
-        )
-        .build()?;
+        );
+    // no app menu outside macOS, so the update check lives under Help there
+    if !cfg!(target_os = "macos") {
+        menu = menu.item(
+            &SubmenuBuilder::new(app, "Help")
+                .item(&check_updates)
+                .build()?,
+        );
+    }
+    let menu = menu.build()?;
     app.set_menu(menu)?;
     app.on_menu_event(|app, event| {
         if event.id() == "close-widget" {
             let _ = app.emit("menu:close-widget", ());
         } else if event.id() == "open-settings" {
             let _ = app.emit("menu:open-settings", ());
+        } else if event.id() == "check-updates" {
+            let _ = app.emit("menu:check-updates", ());
         }
     });
     Ok(())
@@ -142,6 +156,8 @@ pub fn run() {
             files::reveal_path,
             files::home_dir,
             media::media_info,
+            nowplaying::media_sessions,
+            nowplaying::media_control,
             usage::claude_usage,
             transcript::transcript_summary,
             plan_usage::claude_plan_usage,

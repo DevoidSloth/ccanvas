@@ -38,6 +38,21 @@ import {
   joinPath,
 } from '../lib/backend'
 import { resetFlowState } from '../lib/flow'
+import { recordProjects } from '../lib/projects'
+import {
+  BASE_LAYER_ID,
+  MAX_LAYERS,
+  activeLayerElements,
+  activeLayerId,
+  findLayer,
+  hasLayers,
+  landingCamera,
+  layerOf,
+  layersOf,
+  newLayerId,
+  normalizeLayers,
+} from '../lib/layers'
+import { markOpenRequest } from '../lib/layersPerf'
 import { startTracking, stopTracking } from '../lib/tracker'
 import { killPty } from '../lib/terminal'
 import { useSettings } from '../lib/settings'
@@ -96,6 +111,7 @@ const WIDGET_SIZE: Record<WidgetKind, { w: number; h: number }> = {
   video: { w: 560, h: 380 },
   mediainfo: { w: 340, h: 440 },
   claude: { w: 1120, h: 720 },
+  nowplaying: { w: 420, h: 170 },
 }
 const WIDGET_TITLE: Record<WidgetKind, string> = {
   terminal: 'terminal',
@@ -119,6 +135,7 @@ const WIDGET_TITLE: Record<WidgetKind, string> = {
   video: 'video',
   mediainfo: 'media info',
   claude: 'claude workspace',
+  nowplaying: 'Now playing',
 }
 
 /** Expand a set of ids to include every sibling sharing a groupId. */
@@ -135,6 +152,51 @@ export function withGroupSiblings(
   for (const el of elements)
     if (el.groupId && groups.has(el.groupId)) out.add(el.id)
   return [...out]
+}
+
+/** Size of the canvas area (kept here rather than importing lib/view, which
+ *  imports this store). */
+function canvasSize(): { vw: number; vh: number } {
+  const main = typeof document !== 'undefined' ? document.querySelector('.app__main') : null
+  if (main) return { vw: main.clientWidth, vh: main.clientHeight }
+  const w = typeof window !== 'undefined' ? window.innerWidth : 1280
+  const h = typeof window !== 'undefined' ? window.innerHeight - 38 : 720
+  return { vw: w, vh: h }
+}
+
+/** Drop keyboard focus. */
+function blurFocus() {
+  if (typeof document !== 'undefined') (document.activeElement as HTMLElement | null)?.blur?.()
+}
+
+/** The widget holding keyboard focus, if any. */
+function focusedWidgetId(): string | null {
+  if (typeof document === 'undefined') return null
+  return (
+    (document.activeElement as HTMLElement | null)
+      ?.closest?.('[data-widget-id]')
+      ?.getAttribute('data-widget-id') ?? null
+  )
+}
+
+/**
+ * After an undo or redo moved widgets between layers: nothing that isn't on
+ * the layer being shown may stay the active widget or keep keyboard focus.
+ * Defined below the store.
+ */
+let dropHiddenFocus = () => {}
+
+/** Put a new element on the active layer unless it names one. Base-layer
+ *  elements carry no `layer` field, so a single-layer canvas saves as before. */
+function stampLayer(ws: Workspace, el: CanvasElement): CanvasElement {
+  if (el.layer === BASE_LAYER_ID) {
+    const copy = { ...el } as CanvasElement
+    delete copy.layer
+    return copy
+  }
+  if (el.layer !== undefined || !hasLayers(ws)) return el
+  const id = activeLayerId(ws)
+  return id === BASE_LAYER_ID ? el : ({ ...el, layer: id } as CanvasElement)
 }
 
 /** Ask the backend (or the user) for an absolute folder path. */
@@ -204,6 +266,19 @@ export type AgentWizardCtx = {
   agentPrompt?: string
 }
 
+/** Focus mode: widgets filling the canvas area at 100% while the board dims,
+ *  one or several side by side. Session-only: never saved or undone. */
+export type FocusState = {
+  /** the pane you're working in */
+  id: string
+  /** every focused widget, left to right */
+  panes: string[]
+  /** each pane's share of the width (sums to 1) */
+  sizes: number[]
+}
+export const MAX_FOCUS_PANES = 4
+const evenSizes = (n: number) => Array.from({ length: n }, () => 1 / n)
+
 /** Side panels that share the right-hand dock (only one open at a time). */
 export type SidePanel = 'roster' | 'prompts' | 'checkpoints' | 'memory' | 'settings'
 
@@ -255,6 +330,43 @@ export type Store = {
   /** open a dedicated tab hosting the Claude knowledge-graph node map */
   openClaudeWorkspace: () => void
   closeTab: (id: string) => void
+  /** open a project folder: switch to its tab, or load its canvas into a new one */
+  openProject: (dir: string) => Promise<void>
+  focus: FocusState | null
+  /** fill the canvas area with this widget */
+  enterFocus: (id: string) => void
+  exitFocus: () => void
+  /** while focused: work in this widget instead (it takes the current pane) */
+  swapFocus: (id: string) => void
+  /** while focused: put this widget beside the others */
+  splitFocus: (id: string) => void
+  /** while split: send one pane back to the canvas */
+  closeFocusPane: (id: string) => void
+  setFocusSizes: (sizes: number[]) => void
+
+  // ----- layers -----
+  /** the layers overview (the tilted stack). 'entering': animating in */
+  layerOverview: false | 'entering' | 'open' | 'closing'
+  setLayerOverview: (open: boolean | 'open' | 'closing') => void
+  /** add a layer on top of the stack (the first call also materialises the
+   *  base layer); returns its id, or null at the nine-layer cap */
+  addLayer: (opts?: { name?: string; activate?: boolean }) => string | null
+  /** "New layer": another plane on this canvas, in the same folder */
+  newLayer: (opts?: { activate?: boolean }) => string | null
+  renameLayer: (id: string, name: string) => void
+  /** Show another layer. Drops keyboard focus and the selection, saves the
+   *  current view into the layer being left and restores the target's. */
+  setActiveLayer: (id: string, cam?: Camera) => void
+  /** move elements to another layer, keeping x/y */
+  moveToLayer: (ids: string[], layerId: string) => void
+  /** move a layer to `toIndex` in the stack (0 = bottom) */
+  moveLayer: (id: string, toIndex: number) => void
+  /** remove a layer, merging its widgets into the layer below it (above, for
+   *  the bottom one). Never closes anything. Returns where they went. */
+  removeLayer: (id: string) => string | null
+  /** the home screen (project picker) shown on launch */
+  homeOpen: boolean
+  setHomeOpen: (open: boolean) => void
   switchTab: (id: string) => void
   renameTab: (id: string, name: string) => void
   moveTab: (id: string, toIndex: number) => void
@@ -398,6 +510,205 @@ export const useStore = create<Store>((set, get) => ({
   miniText: '',
   agentWizard: null,
   openPanel: null,
+  homeOpen: false,
+  setHomeOpen: (open) => set(open ? { homeOpen: true, focus: null } : { homeOpen: false }),
+
+  focus: null,
+  enterFocus: (id) => {
+    const el = get().active()?.elements.find((e) => e.id === id)
+    if (!el || el.type !== 'widget') return
+    set({ focus: { id, panes: [id], sizes: [1] }, selection: [id], activeWidgetId: id })
+  },
+  exitFocus: () => set({ focus: null }),
+  swapFocus: (id) => {
+    const f = get().focus
+    if (!f) return get().enterFocus(id)
+    if (f.panes.includes(id)) return set({ focus: { ...f, id }, selection: [id], activeWidgetId: id })
+    set({
+      focus: { ...f, id, panes: f.panes.map((p) => (p === f.id ? id : p)) },
+      selection: [id],
+      activeWidgetId: id,
+    })
+  },
+  splitFocus: (id) => {
+    const f = get().focus
+    if (!f) return get().enterFocus(id)
+    if (f.panes.includes(id)) return get().swapFocus(id)
+    if (f.panes.length >= MAX_FOCUS_PANES) return get().swapFocus(id)
+    // the new pane opens to the right of the one you're in
+    const at = f.panes.indexOf(f.id) + 1
+    const panes = [...f.panes.slice(0, at), id, ...f.panes.slice(at)]
+    set({ focus: { id, panes, sizes: evenSizes(panes.length) }, selection: [id], activeWidgetId: id })
+  },
+  closeFocusPane: (id) => {
+    const f = get().focus
+    if (!f) return
+    const panes = f.panes.filter((p) => p !== id)
+    if (!panes.length) return set({ focus: null })
+    const i = f.panes.indexOf(id)
+    const next = f.id === id ? panes[Math.min(i, panes.length - 1)] : f.id
+    set({ focus: { id: next, panes, sizes: evenSizes(panes.length) }, activeWidgetId: next })
+  },
+  setFocusSizes: (sizes) => {
+    const f = get().focus
+    if (f && sizes.length === f.panes.length) set({ focus: { ...f, sizes } })
+  },
+
+  // ---------- layers ----------
+  layerOverview: false,
+  setLayerOverview: (open) => {
+    if (open === true) {
+      if (get().layerOverview) return
+      markOpenRequest()
+      // nothing typed while the stack is up may reach a widget
+      blurFocus()
+      set({ layerOverview: 'entering', activeWidgetId: null, editingTextId: null, focus: null })
+    } else set({ layerOverview: open })
+  },
+
+  addLayer: (opts = {}) => {
+    const ws = get().active()
+    if (!ws) return null
+    const cur = layersOf(ws)
+    if (cur.length >= MAX_LAYERS) return null
+    const id = newLayerId(ws)
+    const name = (opts.name?.trim() || `layer ${cur.length + 1}`).slice(0, 40)
+    const layer = { id, name }
+    set((s) =>
+      patchActive(s, (w) => ({
+        ...w,
+        // first use materialises the implicit base layer under the new one
+        layers: [...layersOf(w).map((l) => ({ ...l })), layer],
+        activeLayerId: activeLayerId(w),
+        dirty: true,
+      })),
+    )
+    if (opts.activate) get().setActiveLayer(id)
+    return id
+  },
+
+  newLayer: (opts = {}) => get().addLayer({ activate: opts.activate }),
+
+  renameLayer: (id, name) => {
+    const n = name.trim().slice(0, 40)
+    if (!n) return
+    set((s) =>
+      patchActive(s, (w) =>
+        hasLayers(w)
+          ? { ...w, dirty: true, layers: w.layers!.map((l) => (l.id === id ? { ...l, name: n } : l)) }
+          : w,
+      ),
+    )
+  },
+
+  setActiveLayer: (id, cam) => {
+    const ws = get().active()
+    if (!ws) return
+    if (get().focus) set({ focus: null })
+    // whatever happens next, nothing keeps keyboard focus
+    blurFocus()
+    set({ selection: [], activeWidgetId: null, editingTextId: null, labelingWidgetId: null })
+    if (!hasLayers(ws) || !findLayer(ws, id)) return
+    const cur = activeLayerId(ws)
+    if (cur === id && !cam) return
+    const { vw, vh } = canvasSize()
+    // remember where we were on the layer we're leaving
+    const left = {
+      ...ws,
+      layers: ws.layers!.map((l) => (l.id === cur ? { ...l, camera: ws.camera } : l)),
+    }
+    const next = cam ?? landingCamera(left, id, vw, vh)
+    set((s) =>
+      patchActive(s, (w) => ({
+        ...w,
+        layers: left.layers,
+        activeLayerId: id,
+        camera: next,
+      })),
+    )
+  },
+
+  moveToLayer: (ids, layerId) => {
+    const ws = get().active()
+    if (!ws || !findLayer(ws, layerId) || !ids.length) return
+    const moving = new Set(withGroupSiblings(ws.elements, ids))
+    // label boxes travel with the widget they wrap
+    for (const e of ws.elements) if (e.labelFor && moving.has(e.labelFor)) moving.add(e.id)
+    // arrows go along when both of their ends do
+    for (const e of ws.elements)
+      if (e.type === 'arrow' && e.from && e.to && moving.has(e.from.id) && moving.has(e.to.id))
+        moving.add(e.id)
+    get().beginHistory()
+    set((s) =>
+      patchActive(s, (w) => ({
+        ...w,
+        dirty: true,
+        elements: w.elements.map((e) => {
+          if (!moving.has(e.id) || layerOf(e) === layerId) return e
+          const copy = { ...e } as CanvasElement
+          if (layerId === BASE_LAYER_ID) delete copy.layer
+          else copy.layer = layerId
+          return copy
+        }),
+      })),
+    )
+    // anything that just left the layer you're on can't stay selected or focused
+    if (layerId !== activeLayerId(ws)) {
+      const focused = focusedWidgetId()
+      if (focused && moving.has(focused)) blurFocus()
+      const st = get()
+      set({
+        selection: st.selection.filter((x) => !moving.has(x)),
+        activeWidgetId: st.activeWidgetId && moving.has(st.activeWidgetId) ? null : st.activeWidgetId,
+      })
+    }
+  },
+
+  moveLayer: (id, toIndex) =>
+    set((s) =>
+      patchActive(s, (w) => {
+        if (!hasLayers(w)) return w
+        const from = w.layers!.findIndex((l) => l.id === id)
+        const to = clamp(toIndex, 0, w.layers!.length - 1)
+        if (from < 0 || from === to) return w
+        const layers = w.layers!.slice()
+        const [l] = layers.splice(from, 1)
+        layers.splice(to, 0, l)
+        return { ...w, layers, dirty: true }
+      }),
+    ),
+
+  removeLayer: (id) => {
+    const ws = get().active()
+    if (!ws || !hasLayers(ws) || id === BASE_LAYER_ID) return null
+    const ls = ws.layers!
+    const i = ls.findIndex((l) => l.id === id)
+    if (i < 0) return null
+    const into = ls[i > 0 ? i - 1 : 1].id
+    // undoable: undo puts the widgets back on their own layer (normalizing
+    // re-creates its entry; the name and folder aren't in history)
+    get().beginHistory()
+    if (activeLayerId(ws) === id) get().setActiveLayer(into)
+    set((s) =>
+      patchActive(s, (w) => {
+        const elements = w.elements.map((e) => {
+          if (layerOf(e) !== id) return e
+          const copy = { ...e } as CanvasElement
+          if (into === BASE_LAYER_ID) delete copy.layer
+          else copy.layer = into
+          return copy
+        })
+        // back to one layer: the tab saves exactly as a single-layer canvas
+        return normalizeLayers({
+          ...w,
+          elements,
+          layers: w.layers!.filter((l) => l.id !== id),
+          dirty: true,
+        })
+      }),
+    )
+    return into
+  },
   searchOpen: false,
   followAgent: false,
   trackingAgentId: null,
@@ -416,25 +727,38 @@ export const useStore = create<Store>((set, get) => ({
   // create an unbound canvas so they're never stuck.
   newTab: async () => {
     const dir = await chooseDir()
-    const realDir = dir || undefined
-    if (realDir) {
-      // the folder is already open in a tab → just go there
-      const open = get().tabs.find((t) => t.dir === realDir && !isGraphTab(t))
-      if (open) {
-        set({ activeTabId: open.id, selection: [], activeWidgetId: null })
-        return
-      }
-    }
-    // reopen the canvas saved in that folder, or start a fresh one there
-    const saved = realDir ? await loadCanvasIn(realDir) : null
-    const name = realDir ? baseName(realDir) : `untitled-${get().tabs.length + 1}`
-    const ws = saved ?? makeWorkspace(name, realDir)
+    if (dir) return get().openProject(dir)
+    const ws = makeWorkspace(`untitled-${get().tabs.length + 1}`)
     set((s) => ({
       tabs: [...s.tabs, ws],
       activeTabId: ws.id,
       selection: [],
       activeWidgetId: null,
+      homeOpen: false,
     }))
+  },
+
+  openProject: async (dir) => {
+    // the folder is already open in a tab → just go there
+    const open = get().tabs.find((t) => t.dir === dir && !isGraphTab(t))
+    if (open) {
+      set({ activeTabId: open.id, selection: [], activeWidgetId: null, homeOpen: false })
+      return
+    }
+    // reopen the canvas saved in that folder, or start a fresh one there
+    const ws = (await loadCanvasIn(dir)) ?? makeWorkspace(baseName(dir), dir)
+    set((s) => {
+      // an untouched, folderless tab (the launch default) gets replaced
+      const cur = s.tabs.find((t) => t.id === s.activeTabId)
+      const replace = cur && !cur.dir && !cur.pinned && cur.elements.length === 0
+      return {
+        tabs: replace ? s.tabs.map((t) => (t.id === cur.id ? ws : t)) : [...s.tabs, ws],
+        activeTabId: ws.id,
+        selection: [],
+        activeWidgetId: null,
+        homeOpen: false,
+      }
+    })
   },
 
   // A special tab that hosts a single, locked "claude" widget filling the
@@ -567,6 +891,8 @@ export const useStore = create<Store>((set, get) => ({
 
   switchTab: (id) =>
     set({
+      homeOpen: false,
+      focus: null,
       activeTabId: id,
       selection: [],
       activeWidgetId: null,
@@ -678,12 +1004,16 @@ export const useStore = create<Store>((set, get) => ({
   setStrokeWidth: (w) => set({ strokeWidth: w }),
 
   // ---------- camera ----------
-  setCamera: (c) => set((s) => patchActive(s, (ws) => ({ ...ws, camera: c }))),
+  // focus pins widgets to the screen against the camera: hold it still
+  setCamera: (c) => {
+    if (get().focus) return
+    set((s) => patchActive(s, (ws) => ({ ...ws, camera: c })))
+  },
 
   homeView: (vw, vh) => {
     const ws = get().active()
     if (!ws) return
-    const b = boundsOfMany(ws.elements)
+    const b = boundsOfMany(activeLayerElements(ws))
     let cam: Camera
     if (!b) {
       // empty canvas → put the world origin at the viewport centre
@@ -708,7 +1038,7 @@ export const useStore = create<Store>((set, get) => ({
     set((s) =>
       patchActive(s, (ws) => ({
         ...ws,
-        elements: [...ws.elements, { ...el, z: nextZ() } as CanvasElement],
+        elements: [...ws.elements, stampLayer(ws, { ...el, z: nextZ() } as CanvasElement)],
         dirty: true,
       })),
     ),
@@ -719,7 +1049,7 @@ export const useStore = create<Store>((set, get) => ({
         ...ws,
         elements: [
           ...ws.elements,
-          ...els.map((el) => ({ ...el, z: nextZ() }) as CanvasElement),
+          ...els.map((el) => stampLayer(ws, { ...el, z: nextZ() } as CanvasElement)),
         ],
         dirty: true,
       })),
@@ -752,6 +1082,8 @@ export const useStore = create<Store>((set, get) => ({
 
   removeElements: (ids) => {
     const set_ = new Set(ids)
+    // a removed widget leaves focus; the other panes stay
+    for (const id of ids) if (get().focus?.panes.includes(id)) get().closeFocusPane(id)
     // tracking ends if the tracked agent itself is being removed
     const trackId = get().trackingAgentId
     if (trackId && set_.has(trackId)) get().stopTrackingAgent(false)
@@ -785,6 +1117,7 @@ export const useStore = create<Store>((set, get) => ({
     const w = init?.w ?? WIDGET_SIZE[kind].w
     const h = init?.h ?? WIDGET_SIZE[kind].h
     const id = newId()
+    // every layer works in the tab's folder
     const dir = get().active()?.dir
     const el: CanvasElement = {
       id,
@@ -999,7 +1332,16 @@ export const useStore = create<Store>((set, get) => ({
     )
   },
 
-  setActiveWidget: (id) => set({ activeWidgetId: id }),
+  // A widget on another layer of this tab is brought into view first, so a
+  // jump (roster, search, attention) never focuses something you can't see.
+  setActiveWidget: (id) => {
+    const ws = get().active()
+    if (id && ws && hasLayers(ws)) {
+      const el = ws.elements.find((e) => e.id === id)
+      if (el && layerOf(el) !== activeLayerId(ws)) get().setActiveLayer(layerOf(el))
+    }
+    set({ activeWidgetId: id })
+  },
   setEditingText: (id) => set({ editingTextId: id }),
   setLabelingWidget: (id) => set({ labelingWidgetId: id }),
   setLabelFilter: (f) => set({ labelFilter: f && f.length ? f : null }),
@@ -1033,6 +1375,8 @@ export const useStore = create<Store>((set, get) => ({
     const copies = clipboard.map((e) => {
       const ne = translated({ ...e }, dx, dy)
       ne.id = newId()
+      // a copy lands on the layer you're on, not the one it came from
+      delete ne.layer
       idMap.set(e.id, ne.id)
       if (e.groupId) {
         if (!groupMap.has(e.groupId)) groupMap.set(e.groupId, newId())
@@ -1437,7 +1781,7 @@ export const useStore = create<Store>((set, get) => ({
     if (!ws) return
     const ids = new Set(get().selection)
     const sel = ws.elements.filter((e) => ids.has(e.id))
-    const b = boundsOfMany(sel.length ? sel : ws.elements)
+    const b = boundsOfMany(sel.length ? sel : activeLayerElements(ws))
     if (!b) return
     const pad = 80
     const zoom = clamp(Math.min(vw / (b.w + pad * 2), vh / (b.h + pad * 2)), 0.1, 2)
@@ -1469,8 +1813,10 @@ export const useStore = create<Store>((set, get) => ({
     const prev = h.past.pop()
     if (!prev) return
     h.future.push(ws.elements.map((e) => ({ ...e })))
-    set((s) => patchActive(s, (w) => ({ ...w, elements: prev, dirty: true })))
+    // a snapshot may name a layer removed since: normalizing gives it an entry back
+    set((s) => patchActive(s, (w) => normalizeLayers({ ...w, elements: prev, dirty: true })))
     set({ selection: [] })
+    dropHiddenFocus()
   },
 
   redo: () => {
@@ -1480,8 +1826,9 @@ export const useStore = create<Store>((set, get) => ({
     const next = h.future.pop()
     if (!next) return
     h.past.push(ws.elements.map((e) => ({ ...e })))
-    set((s) => patchActive(s, (w) => ({ ...w, elements: next, dirty: true })))
+    set((s) => patchActive(s, (w) => normalizeLayers({ ...w, elements: next, dirty: true })))
     set({ selection: [] })
+    dropHiddenFocus()
   },
 }))
 
@@ -1490,6 +1837,19 @@ export const useStore = create<Store>((set, get) => ({
  * one tab exists, and closeTab refuses to drop the last one, so this always
  * resolves to a real workspace once the app has started.
  */
+dropHiddenFocus = () => {
+  const st = useStore.getState()
+  const ws = st.active()
+  if (!ws || !hasLayers(ws)) return
+  const here = activeLayerId(ws)
+  const hidden = (id: string | null) => {
+    const el = id ? ws.elements.find((e) => e.id === id) : undefined
+    return !!el && layerOf(el) !== here
+  }
+  if (hidden(focusedWidgetId())) blurFocus()
+  if (hidden(st.activeWidgetId)) useStore.setState({ activeWidgetId: null })
+}
+
 export const selectActive = (s: Store): Workspace =>
   s.tabs.find((t) => t.id === s.activeTabId) ?? s.tabs[0]
 
@@ -1501,7 +1861,7 @@ export function bootstrap() {
     for (const ws of session.tabs)
       for (const el of ws.elements) zCounter = Math.max(zCounter, el.z + 1)
     useStore.setState({
-      tabs: session.tabs,
+      tabs: session.tabs.map(normalizeLayers),
       activeTabId:
         session.activeTabId && session.tabs.some((t) => t.id === session.activeTabId)
           ? session.activeTabId
@@ -1514,13 +1874,39 @@ export function bootstrap() {
     useStore.setState({ tabs: [ws], activeTabId: ws.id })
   }
 
+  // land on the home screen (project picker) at launch
+  useStore.setState({ homeOpen: true })
+
   let t: ReturnType<typeof setTimeout> | null = null
   let disk: ReturnType<typeof setTimeout> | null = null
-  useStore.subscribe((s) => {
+  let proj: ReturnType<typeof setTimeout> | null = null
+  useStore.subscribe((s, prev) => {
+    // focus belongs to the tab it started on, and to widgets that still exist
+    // (a tab switch, an undo, a closed tab)
+    if (s.focus) {
+      const ws = s.tabs.find((t) => t.id === s.activeTabId)
+      const ids = new Set(ws?.elements.map((e) => e.id))
+      if (s.activeTabId !== prev.activeTabId || !ws) useStore.setState({ focus: null })
+      else if (s.focus.panes.some((p) => !ids.has(p))) {
+        const panes = s.focus.panes.filter((p) => ids.has(p))
+        useStore.setState({
+          focus: panes.length
+            ? { id: panes.includes(s.focus.id) ? s.focus.id : panes[0], panes, sizes: evenSizes(panes.length) }
+            : null,
+        })
+      }
+    }
     if (t) clearTimeout(t)
     t = setTimeout(() => {
       saveSession({ tabs: s.tabs, activeTabId: s.activeTabId })
     }, 400)
+    // keep the home screen's project list (and minimaps) current
+    if (proj) clearTimeout(proj)
+    proj = setTimeout(() => {
+      const st = useStore.getState()
+      const active = st.homeOpen ? undefined : st.active()?.dir
+      recordProjects(st.tabs.filter((x) => !isGraphTab(x)), active ? [active] : [])
+    }, 800)
     if (disk) clearTimeout(disk)
     disk = setTimeout(() => void autosaveToDisk(), 1500)
   })

@@ -2,6 +2,7 @@
 // shortcuts, and the canvas. The canvas fills `.app__main`, so its size is
 // read from the DOM instead of hard-coding the chrome height everywhere.
 
+import { activeLayerElements } from './layers'
 import { useStore, selectActive } from '../store/workspace'
 import { clamp } from './geometry'
 import type { CanvasElement, WidgetElement } from './types'
@@ -40,8 +41,9 @@ export function passesLabelFilter(el: WidgetElement, filter: string[] | null): b
  */
 export function orderedTerminals(): WidgetElement[] {
   const st = useStore.getState()
-  const terms = selectActive(st)
-    .elements.filter(isTermWidget)
+  // the layer being shown only: ⌘1–9 never reaches into a hidden layer
+  const terms = activeLayerElements(selectActive(st))
+    .filter(isTermWidget)
     .filter((t) => passesLabelFilter(t, st.labelFilter))
   const byY = [...terms].sort((a, b) => a.y + a.h / 2 - (b.y + b.h / 2))
   const rows: WidgetElement[][] = []
@@ -63,6 +65,11 @@ export function focusWidget(id: string) {
   const st = useStore.getState()
   const el = selectActive(st).elements.find((e) => e.id === id)
   if (!el || el.type !== 'widget') return
+  // in focus mode a jump (⌘1–9, the roster, search) swaps what's focused
+  if (st.focus) {
+    st.swapFocus(id)
+    return
+  }
   const cam = selectActive(st).camera
   const { vw, vh } = viewport()
   const pad = 48

@@ -9,6 +9,7 @@ import {
   IconPlus,
   IconClose,
   IconSearch,
+  IconLayers,
   IconAgent,
   IconChat,
   IconHistory,
@@ -17,6 +18,16 @@ import {
   IconPin,
   IconMore,
 } from './icons'
+import {
+  MAX_LAYERS,
+  activeLayerId,
+  findLayer,
+  hasLayers,
+  layerIndex,
+  layerNumber,
+  layerOf,
+} from '../lib/layers'
+import { useAgents } from '../lib/agents'
 import { UsagePill } from './UsagePill'
 import { openContextMenu } from './ContextMenu'
 
@@ -30,27 +41,34 @@ export function TopBar() {
   const ws = useStore(selectActive)
   const setActiveDir = useStore((s) => s.setActiveDir)
   const setPaletteOpen = useStore((s) => s.setPaletteOpen)
+  const dir = ws.dir
 
   return (
     <header
       className={`topbar${MAC_OVERLAY ? ' topbar--mac' : ''}`}
       data-tauri-drag-region
     >
-      <span className="brand" title="ccanvas">
+      <button
+        className="brand brand--btn"
+        title="Home — all projects"
+        onClick={() => useStore.getState().setHomeOpen(true)}
+      >
         <IconMark />
-      </span>
+      </button>
 
       <Tabs />
 
       <div className="topbar__spacer" data-tauri-drag-region />
 
+      <LayerChip />
+
       <button
-        className={`tb-chip${ws.dir ? '' : ' tb-chip--unset'}`}
+        className={`tb-chip${dir ? '' : ' tb-chip--unset'}`}
         title={ws.dir ? `Canvas folder: ${ws.dir}\nClick to change` : 'Bind this canvas to a folder'}
         onClick={() => void setActiveDir()}
       >
         <IconFolder />
-        <span className="tb-chip__name">{ws.dir ? baseName(ws.dir) : 'set folder'}</span>
+        <span className="tb-chip__name">{dir ? baseName(dir) : 'set folder'}</span>
       </button>
 
       <LabelFilter />
@@ -60,6 +78,72 @@ export function TopBar() {
         <IconSearch />
       </button>
     </header>
+  )
+}
+
+// ≡ 02 WEBAPP ~/p/webapp — the layer you're on, shown once a tab has two or
+// more. Click opens the layers overview; right-click to add, rename, or set
+// the layer's folder.
+function LayerChip() {
+  const ws = useStore(selectActive)
+  const [editing, setEditing] = useState(false)
+  // agents on other layers that are waiting on you (amber dot on the chip)
+  const status = useAgents((st) => st.status)
+  if (!hasLayers(ws)) return null
+  const id = activeLayerId(ws)
+  const waitingElsewhere = ws.elements.filter(
+    (e) => e.type === 'widget' && layerOf(e) !== id && status[e.id] === 'waiting',
+  ).length
+  const layer = findLayer(ws, id)!
+  const i = layerIndex(ws, id)
+  const s = () => useStore.getState()
+  const menu = (e: React.MouseEvent) =>
+    openContextMenu(e, [
+      {
+        label: 'New layer',
+        icon: <IconLayers />,
+        disabled: ws.layers!.length >= MAX_LAYERS,
+        onClick: () => s().newLayer({ activate: true }),
+      },
+      { label: 'Rename…', onClick: () => setEditing(true) },
+      { separator: true as const },
+      { label: 'Layers overview', hint: 'L', onClick: () => s().setLayerOverview(true) },
+    ])
+  return (
+    <button
+      className="tb-layer"
+      title={`Layer ${layerNumber(i)} · ${layer.name}\nClick for the layers overview (L, or ⌃⌘↑ from anywhere)`}
+      onClick={() => !editing && s().setLayerOverview(true)}
+      onContextMenu={menu}
+    >
+      <IconLayers />
+      <span className="tb-layer__num">{layerNumber(i)}</span>
+      {editing ? (
+        <input
+          className="tb-layer__input"
+          defaultValue={layer.name}
+          autoFocus
+          onClick={(e) => e.stopPropagation()}
+          onBlur={(e) => {
+            s().renameLayer(id, e.target.value)
+            setEditing(false)
+          }}
+          onKeyDown={(e) => {
+            e.stopPropagation()
+            if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
+            if (e.key === 'Escape') setEditing(false)
+          }}
+        />
+      ) : (
+        <span className="tb-layer__name">{layer.name}</span>
+      )}
+      {waitingElsewhere > 0 && (
+        <span
+          className="tb-layer__led"
+          title={`${waitingElsewhere} agent${waitingElsewhere > 1 ? 's' : ''} on other layers need${waitingElsewhere > 1 ? '' : 's'} you`}
+        />
+      )}
+    </button>
   )
 }
 

@@ -27,6 +27,9 @@ import {
   IconChat,
   IconVideo,
   IconClaude,
+  IconMusic,
+  IconFocus,
+  IconUnfocus,
   IconInfo,
 } from '../ui/icons'
 import { useAgents, useDisplayStatus, sendTo, sendPrompt, isLive as isSessionLive, type AgentMetrics } from '../lib/agents'
@@ -53,6 +56,8 @@ import { TranscriptBody } from './TranscriptBody'
 import { VideoBody } from './VideoBody'
 import { MediaInfoBody } from './MediaInfoBody'
 import { ClaudeBody } from './ClaudeBody'
+import { NowPlayingBody } from './NowPlayingBody'
+import { focusBox, paneBoxes, useViewportSize, worldStyle } from '../lib/focus'
 import { WidgetErrorBoundary } from '../ui/WidgetErrorBoundary'
 
 const KIND_ICON: Record<WidgetKind, (p: { className?: string; size?: number }) => JSX.Element> = {
@@ -77,6 +82,7 @@ const KIND_ICON: Record<WidgetKind, (p: { className?: string; size?: number }) =
   video: IconVideo,
   mediainfo: IconInfo,
   claude: IconClaude,
+  nowplaying: IconMusic,
 }
 
 const MIN_W = 220
@@ -107,7 +113,18 @@ export function WidgetFrame({
   const setLabelingWidget = useStore((s) => s.setLabelingWidget)
   const labeling = useStore((s) => s.labelingWidgetId === el.id)
   // zoomed far out, terminals swap their unreadable text for a summary card
-  const far = useStore((s) => selectActive(s).camera.zoom < FAR_ZOOM)
+  // focus mode: this widget fills its pane at 100% (lib/focus.ts)
+  const paneIdx = useStore((s) => (visible ? (s.focus?.panes.indexOf(el.id) ?? -1) : -1))
+  const focused = paneIdx >= 0
+  const paneSizes = useStore((s) => (focused ? s.focus!.sizes : null))
+  const paneCount = paneSizes?.length ?? 0
+  const focusCam = useStore((s) => (focused ? selectActive(s).camera : null))
+  const vp = useViewportSize(focused)
+  const focusStyle =
+    focused && paneSizes && focusCam
+      ? worldStyle(paneBoxes(focusBox(vp.vw, vp.vh), paneSizes)[paneIdx], focusCam)
+      : null
+  const far = useStore((s) => selectActive(s).camera.zoom < FAR_ZOOM) && !focused
   const dimmed = useStore((s) => !passesLabelFilter(el, s.labelFilter))
   useSyncSessionTitle(el)
 
@@ -139,11 +156,13 @@ export function WidgetFrame({
     el.kind === 'transcript' ||
     el.kind === 'claude' ||
     el.kind === 'video' ||
-    el.kind === 'mediainfo'
+    el.kind === 'mediainfo' ||
+    el.kind === 'nowplaying'
   // notes are also single-click, but manage their own pointer handling
   // (toggle a checkbox vs. enter edit) so they don't use the generic capture
   const isNote = el.kind === 'note'
-  const folder = el.cwd
+  // a folder means nothing to the music widget
+  const folder = el.cwd && el.kind !== 'nowplaying'
     ? el.cwd.replace(/[\\/]+$/, '').split(/[\\/]/).pop()
     : null
 
@@ -162,6 +181,9 @@ export function WidgetFrame({
   const select = () => {
     setSelection([el.id])
     bringToFront([el.id])
+    // clicking into a pane makes it the one you're working in
+    const f = useStore.getState().focus
+    if (f && f.panes.includes(el.id) && f.id !== el.id) useStore.getState().swapFocus(el.id)
   }
 
   // Start a move. If this widget is already part of a (multi) selection, keep
@@ -169,6 +191,11 @@ export function WidgetFrame({
   // otherwise select just this one. Mirrors the canvas vector-drag behaviour.
   const grab = (e: React.PointerEvent) => {
     e.stopPropagation()
+    // a focused widget is pinned to the screen: its bar selects, never drags
+    if (focused) {
+      select()
+      return
+    }
     const cur = useStore.getState().selection
     if (e.shiftKey) {
       setSelection(cur.includes(el.id) ? cur.filter((x) => x !== el.id) : [...cur, el.id])
@@ -344,7 +371,7 @@ export function WidgetFrame({
     <div
       className={`widget${selected ? ' widget--selected' : ''}${
         active ? ' widget--active' : ''
-      }${tagged ? ' widget--tagged' : ''}${isTerminal ? ' widget--term' : ''}${
+      }${focused ? ' widget--focused' : ''}${tagged ? ' widget--tagged' : ''}${isTerminal ? ' widget--term' : ''}${
         dimmed ? ' widget--dimmed' : ''
       }`}
       data-widget-id={el.id}
@@ -355,6 +382,9 @@ export function WidgetFrame({
           width: el.w,
           height: el.h,
           '--k': accent,
+          // on another layer (or tab): still mounted and running, just unseen
+          ...(visible ? null : { visibility: 'hidden', pointerEvents: 'none' }),
+          ...focusStyle,
         } as React.CSSProperties
       }
     >
@@ -401,6 +431,24 @@ export function WidgetFrame({
         {el.kind === 'agent' && <ContextMeter el={el} />}
         <span className="widget__bar-spacer" />
         <div className="widget__actions">
+          <button
+            className={`widget__btn${focused ? ' widget__btn--on' : ''}`}
+            title={
+              !focused
+                ? 'Focus (⌘⇧↵)'
+                : paneCount > 1
+                  ? 'Close this pane'
+                  : 'Back to the canvas (esc)'
+            }
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={() => {
+              const st = useStore.getState()
+              if (!focused) st.enterFocus(el.id)
+              else st.closeFocusPane(el.id)
+            }}
+          >
+            {focused ? <IconUnfocus /> : <IconFocus />}
+          </button>
           {el.kind === 'agent' && (
             <button
               className="widget__btn"
@@ -474,6 +522,7 @@ export function WidgetFrame({
           {el.kind === 'video' && <VideoBody el={el} active={active} />}
           {el.kind === 'mediainfo' && <MediaInfoBody el={el} />}
           {el.kind === 'claude' && <ClaudeBody el={el} />}
+          {el.kind === 'nowplaying' && <NowPlayingBody el={el} visible={visible} active={active} />}
           {isTerminal && <TerminalBody el={el} active={active} visible={visible} />}
           {isTerminal && far && visible && <TermCard el={el} />}
           {el.kind === 'files' && <FilesBody el={el} />}
@@ -507,7 +556,7 @@ export function WidgetFrame({
         )}
       </div>
 
-      {!el.locked && (
+      {!el.locked && !focused && (
         <div
           className="widget__resize"
           title="Resize"

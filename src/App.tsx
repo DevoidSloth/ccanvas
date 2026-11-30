@@ -11,6 +11,11 @@ import { Canvas } from './canvas/Canvas'
 import { Toolbar } from './ui/Toolbar'
 import { Hud } from './ui/Hud'
 import { Welcome } from './ui/Welcome'
+import { Home } from './ui/Home'
+import { FocusStrip } from './ui/FocusStrip'
+import { LayerOverview } from './ui/LayerOverview'
+import { activeLayerElements, activeLayerId, layersOf } from './lib/layers'
+import { toggleFocus, splitNext } from './lib/focus'
 import { SelectionBar } from './ui/SelectionBar'
 import { CommandPalette } from './ui/CommandPalette'
 import { AgentWizard } from './ui/AgentWizard'
@@ -28,6 +33,7 @@ import { FollowController } from './ui/FollowController'
 import { useTerminalFileDrop } from './lib/fileDrop'
 import { SettingsPanel } from './ui/SettingsPanel'
 import { UpdateBanner } from './ui/UpdateBanner'
+import { checkForUpdatesFromMenu } from './lib/updater'
 import { inEmacs } from './lib/terminal'
 import {
   useSettings,
@@ -54,8 +60,9 @@ function worldCenter() {
 function closeCurrentWidget() {
   const store = useStore.getState()
   const ws = store.active()
+  // the active layer only: a widget you can't see is never the one ⌘W closes
   const widgetIds = new Set(
-    (ws?.elements ?? []).filter((e) => e.type === 'widget').map((e) => e.id),
+    (ws ? activeLayerElements(ws) : []).filter((e) => e.type === 'widget').map((e) => e.id),
   )
   const focused = (document.activeElement as HTMLElement | null)
     ?.closest?.('[data-widget-id]')
@@ -80,6 +87,8 @@ export default function App() {
   useTerminalFileDrop()
   const tool = useStore((s) => s.tool)
   const openPanel = useStore((s) => s.openPanel)
+  const focusing = useStore((s) => s.focus != null)
+  const layerOverview = useStore((s) => !!s.layerOverview)
 
   // Terminal navigation runs in the capture phase, ahead of xterm, so the keys
   // work while you're typing in a terminal and never reach the shell:
@@ -88,8 +97,17 @@ export default function App() {
   //   ⌘Esc     click out of the current terminal
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // ⌃⌘↑ opens the layers overview from anywhere, even a terminal
+      if (e.ctrlKey && e.metaKey && !e.altKey && !e.shiftKey && e.code === 'ArrowUp') {
+        e.preventDefault()
+        e.stopPropagation()
+        useStore.getState().setLayerOverview(true)
+        return
+      }
       if (!(e.metaKey || (e.ctrlKey && !IS_MAC))) return
       if (e.altKey) return
+      // nothing jumps into a terminal while the layers overview is up
+      if (useStore.getState().layerOverview) return
       const stop = () => {
         e.preventDefault()
         e.stopPropagation()
@@ -105,6 +123,16 @@ export default function App() {
       if (e.shiftKey && (e.code === 'BracketRight' || e.code === 'BracketLeft')) {
         stop()
         cycleTerminal(e.code === 'BracketRight' ? 1 : -1)
+        return
+      }
+      // ⌘⇧↵ focus mode on/off, ⌘\ split it — from inside a terminal too
+      if (e.shiftKey && e.key === 'Enter') {
+        if (toggleFocus()) stop()
+        return
+      }
+      if (!e.shiftKey && e.code === 'Backslash' && useStore.getState().focus) {
+        stop()
+        splitNext()
         return
       }
       if (e.key === 'Escape' && useStore.getState().activeWidgetId) {
@@ -210,6 +238,7 @@ export default function App() {
       // view and focused so you can type right away (works from inside a terminal)
       if (mod && key === 't' && !e.altKey) {
         e.preventDefault()
+        store.setHomeOpen(false)
         const w = worldCenter()
         const id = store.spawnWidget(e.shiftKey ? 'agent' : 'terminal', w.x, w.y)
         store.setSelection([id])
@@ -295,16 +324,50 @@ export default function App() {
         }
         if (key === 'a') {
           e.preventDefault()
-          store.setSelection(selectActive(store).elements.map((el) => el.id))
+          store.setSelection(activeLayerElements(selectActive(store)).map((el) => el.id))
           return
         }
       }
 
-      if (editing || mod) return
+      // the overview owns the bare keys while it's open
+      if (editing || mod || store.layerOverview) return
+
+      // layers: L opens the overview; ⌥↑ / ⌥↓ step up / down the stack and
+      // ⌥1–9 jumps to a layer; ⇧⌥↑ / ⇧⌥↓ send the selection up / down
+      if ((e.key === 'l' || e.key === 'L') && !e.altKey && !e.ctrlKey) {
+        e.preventDefault()
+        store.setLayerOverview(true)
+        return
+      }
+      if (e.altKey && !e.ctrlKey && (e.code === 'ArrowUp' || e.code === 'ArrowDown' || /^Digit[1-9]$/.test(e.code))) {
+        const ws = selectActive(store)
+        const ls = layersOf(ws)
+        if (ls.length < 2) return
+        e.preventDefault()
+        const cur = ls.findIndex((l) => l.id === activeLayerId(ws))
+        if (e.shiftKey && (e.code === 'ArrowUp' || e.code === 'ArrowDown')) {
+          const to = ls[cur + (e.code === 'ArrowUp' ? 1 : -1)]
+          if (to && store.selection.length) store.moveToLayer(store.selection, to.id)
+          return
+        }
+        const to =
+          e.code === 'ArrowUp' ? cur + 1 : e.code === 'ArrowDown' ? cur - 1 : Number(e.code.slice(5)) - 1
+        if (to >= 0 && to < ls.length && to !== cur) store.setActiveLayer(ls[to].id)
+        return
+      }
 
       if (e.key === 'Delete' || e.key === 'Backspace') {
         e.preventDefault()
         store.deleteSelection()
+        return
+      }
+      if (e.key === 'Escape' && store.focus) {
+        store.exitFocus()
+        return
+      }
+      // F: focus the selected widget (or leave focus)
+      if (key === 'f' && !e.shiftKey && !e.altKey && !store.presenting) {
+        if (toggleFocus()) e.preventDefault()
         return
       }
       if (e.key === 'Escape') {
@@ -337,6 +400,15 @@ export default function App() {
   useEffect(() => {
     if (!isTauri()) return
     const unlisten = listen('menu:open-settings', () => useStore.getState().setOpenPanel('settings'))
+    return () => {
+      void unlisten.then((off) => off())
+    }
+  }, [])
+
+  // ccanvas → Check for Updates… (Help menu on Windows/Linux)
+  useEffect(() => {
+    if (!isTauri()) return
+    const unlisten = listen('menu:check-updates', () => void checkForUpdatesFromMenu())
     return () => {
       void unlisten.then((off) => off())
     }
@@ -400,7 +472,7 @@ export default function App() {
   }, [])
 
   return (
-    <div className="app" data-tool={tool}>
+    <div className={`app${focusing ? ' app--focus' : ''}`} data-tool={tool}>
       <TopBar />
       <main className="app__main">
         <Canvas />
@@ -415,11 +487,14 @@ export default function App() {
         <CanvasSearch />
         <AgentWizard />
         <Presentation />
+        {layerOverview && <LayerOverview />}
         {openPanel === 'roster' && <Roster />}
         {openPanel === 'prompts' && <PromptLibrary />}
         {openPanel === 'checkpoints' && <Checkpoints />}
         {openPanel === 'memory' && <MemoryPanel />}
         {openPanel === 'settings' && <SettingsPanel />}
+        <FocusStrip />
+        <Home />
         <UpdateBanner />
       </main>
       <Minibuffer />
