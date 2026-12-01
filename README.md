@@ -298,6 +298,8 @@ backend.
 
 ## Contributors
 
+- [Jason P](https://github.com/DevoidSloth): created ccanvas, and builds and maintains it.
+- [Ruben Hayrapetyan](https://github.com/ruben-hayrapetyan): the VS Code widget, the settings panel and colour palettes, the emacs-style tab finder and tab reordering, and incremental transcript reading.
 - [Ryan Cheng](https://github.com/rzcheng): layers and the layers overview, the Now playing widget, and the design of focus mode.
 
 <div align="center">
