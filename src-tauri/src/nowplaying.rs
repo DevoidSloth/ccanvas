@@ -144,7 +144,10 @@ mod imp {
         let list = mgr.GetSessions().map_err(err)?;
         let mut out: Vec<(&'static str, Session)> = Vec::new();
         for s in list {
-            let id = s.SourceAppUserModelId().map(|h| h.to_string()).unwrap_or_default();
+            let id = s
+                .SourceAppUserModelId()
+                .map(|h| h.to_string())
+                .unwrap_or_default();
             if let Some(src) = source_of(&id) {
                 // one session per app (Spotify can briefly show two)
                 if !out.iter().any(|(x, _)| *x == src) {
@@ -194,7 +197,10 @@ mod imp {
         let props = s.TryGetMediaPropertiesAsync().ok()?.join().ok()?;
         let title = props.Title().map(|h| h.to_string()).unwrap_or_default();
         let artist = props.Artist().map(|h| h.to_string()).unwrap_or_default();
-        let album = props.AlbumTitle().map(|h| h.to_string()).unwrap_or_default();
+        let album = props
+            .AlbumTitle()
+            .map(|h| h.to_string())
+            .unwrap_or_default();
         if title.is_empty() && artist.is_empty() {
             // between tracks (or an ad): nothing worth showing yet
             return Some(Sample {
@@ -356,9 +362,15 @@ mod imp {
             let mgr: IAudioSessionManager2 = device.Activate(CLSCTX_ALL, None).ok()?;
             let list = mgr.GetSessionEnumerator().ok()?;
             for i in 0..list.GetCount().ok()? {
-                let Ok(ctl) = list.GetSession(i) else { continue };
-                let Ok(ctl2) = ctl.cast::<IAudioSessionControl2>() else { continue };
-                let Ok(pid) = ctl2.GetProcessId() else { continue };
+                let Ok(ctl) = list.GetSession(i) else {
+                    continue;
+                };
+                let Ok(ctl2) = ctl.cast::<IAudioSessionControl2>() else {
+                    continue;
+                };
+                let Ok(pid) = ctl2.GetProcessId() else {
+                    continue;
+                };
                 if pid == 0 {
                     continue;
                 }
@@ -388,7 +400,10 @@ mod tests {
             source_of("AppleInc.AppleMusicWin_nzyj5cx40ttqa!App"),
             Some("music")
         );
-        assert_eq!(source_of("Microsoft.ZuneMusic_8wekyb3d8bbwe!Microsoft.ZuneMusic"), None);
+        assert_eq!(
+            source_of("Microsoft.ZuneMusic_8wekyb3d8bbwe!Microsoft.ZuneMusic"),
+            None
+        );
         assert_eq!(source_of("chrome.exe"), None);
     }
 
