@@ -44,9 +44,9 @@ running agent.
 | | |
 | --- | --- |
 | 🏠 **Home** | Opens on a home screen of every project you've worked in, each with a tilted minimap of its canvas. Click one to open it; the logo in the top bar brings it back |
-| 🗂️ **Layers** | Several planes on one canvas, all in the same folder, for keeping different work apart. `L` opens an overview of the stack; `⌥1–9` and `⌥↑`/`⌥↓` switch; right-click moves widgets between layers. Hidden layers keep running |
-| 🎯 **Focus mode** | `F` or `⌘⇧↵` makes a widget fill the window; `⌘\` splits it into up to four resizable panes, and a strip along the top switches between your terminals |
-| 🎵 **Now playing** | A Spotify / Apple Music player widget with artwork, seek, shuffle, repeat and volume, on macOS and Windows |
+| 🗂️ **Layers** | Several planes on one canvas, all in the same folder, for keeping different work apart. `L` opens an overview of the stack; `⌥1–9` and `⌥↑`/`⌥↓` switch; right-click moves widgets between layers. Hidden layers keep running. By [Ryan Cheng](https://github.com/rzcheng) |
+| 🎯 **Focus mode** | `F` or `⌘⇧↵` makes a widget fill the window; `⌘\` splits it into up to four resizable panes, and a strip along the top switches between your terminals. Based on [Ryan Cheng](https://github.com/rzcheng)'s design |
+| 🎵 **Now playing** | A Spotify / Apple Music player widget with artwork, seek, shuffle, repeat and volume, on macOS and Windows. By [Ryan Cheng](https://github.com/rzcheng) |
 
 ## What's new in 2.2
 
@@ -295,6 +295,10 @@ backend.
   and directory listings run off the main thread).
 - **`server/pty-server.mjs`**: the optional web-mode backend (same protocol, over
   `ws`/`http`) for when you run in a plain browser.
+
+## Contributors
+
+- [Ryan Cheng](https://github.com/rzcheng): layers and the layers overview, the Now playing widget, and the design of focus mode.
 
 <div align="center">
 <sub>ccanvas 2.3.0 · See <a href="CONTRIBUTING.md">CONTRIBUTING.md</a> to hack on it · <a href="LICENSE">LICENSE</a></sub>
