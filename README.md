@@ -1,13 +1,10 @@
 <div align="center">
 
-<img src="docs/banner.svg" alt="ccanvas — an infinite canvas for driving Claude Code" width="100%" />
+<img src="docs/banner.svg" alt="ccanvas: an infinite canvas for driving Claude Code. A canvas of terminals and Claude agents, tilted into a stack of layers." width="100%" />
 
 <p></p>
 
 [![Release](https://img.shields.io/badge/release-v2.3.0-d97757?style=flat-square&labelColor=1f1e1d)](https://github.com/DevoidSloth/ccanvas/releases/tag/v2.3.0)
-[![Desktop](https://img.shields.io/badge/desktop-Tauri%202-e5e0d8?style=flat-square&labelColor=1f1e1d)](https://tauri.app)
-[![Frontend](https://img.shields.io/badge/frontend-React%20%2B%20TypeScript-e5e0d8?style=flat-square&labelColor=1f1e1d)](#stack)
-[![Core](https://img.shields.io/badge/core-Rust-e5e0d8?style=flat-square&labelColor=1f1e1d)](src-tauri)
 [![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-e5e0d8?style=flat-square&labelColor=1f1e1d)](#quick-start)
 [![License](https://img.shields.io/badge/license-Apache--2.0-e5e0d8?style=flat-square&labelColor=1f1e1d)](LICENSE)
 
@@ -27,8 +24,6 @@ self-contained `.ccnvs` workspace you can save, reopen, and share.
 <p align="center">
   <sub>Two Claude agents — one just finished, one mid-build — beside an editor, a file tree, a terminal, and a note.</sub>
 </p>
-
-<img src="docs/divider.svg" alt="" width="100%" height="20" />
 
 ## Why
 
@@ -96,8 +91,6 @@ running agent.
 | 🔢 **Hold ⌘ to see terminal numbers** | Hold `⌘` for a beat and every terminal shows the digit that `⌘1`–`⌘9` jumps to; let go and they're gone again |
 | 📛 **Agent titles that stay in sync** | A Claude agent widget adopts the name you `/rename` inside the session, or the title Claude generates after the first prompt, instead of sitting at "claude agent" forever |
 | 🪶 **A slimmer toolbar** | Fewer buttons, same power — the vector-drawing tools and GitHub-issue widgets from upstream are gone from the chrome; the surface is just Claude, a shell, and the files between them |
-
-<img src="docs/divider.svg" alt="" width="100%" height="20" />
 
 ## Quick start
 
@@ -169,8 +162,6 @@ backend isn't running; the footer pill shows `pty` (live) or `local`
 (fallback). Without the backend you can still bind a folder by typing a path.
 File drag-and-drop needs the desktop app; the VS Code widget works here too.
 
-<img src="docs/divider.svg" alt="" width="100%" height="20" />
-
 ## What's in here
 
 | Surface | Notes |
@@ -196,8 +187,6 @@ File drag-and-drop needs the desktop app; the VS Code widget works here too.
 | **Right-click menus** | Canvas elements (duplicate, copy, lock, group, z-order, delete), agents (track, open transcript, label), file-tree rows (open in the editor or a viewer, open with the default app, **reveal in Explorer/Finder**, copy path), tabs (pin, rename, close), empty canvas (paste, select all, reveal folder) |
 | **Tabs** | Multiple `.ccnvs` workspaces open at once, each bound to its own folder; drag to reorder, pin the ones you keep, jump with the tab finder |
 | **Persistence** | Save/Open into the canvas folder (backend) or File System Access API; reusable widget-layout templates; PNG/SVG export |
-
-<img src="docs/divider.svg" alt="" width="100%" height="20" />
 
 ## Watching agents work
 
@@ -228,8 +217,6 @@ the stash list. Restore is deliberately non-destructive: it resets tracked
 content to the snapshot but never deletes files the agent created afterwards.
 (Untracked files at checkpoint time aren't captured.) Requires the canvas folder
 to be a git repo.
-
-<img src="docs/divider.svg" alt="" width="100%" height="20" />
 
 ## Keyboard
 
@@ -308,8 +295,6 @@ backend.
   and directory listings run off the main thread).
 - **`server/pty-server.mjs`**: the optional web-mode backend (same protocol, over
   `ws`/`http`) for when you run in a plain browser.
-
-<img src="docs/divider.svg" alt="" width="100%" height="20" />
 
 <div align="center">
 <sub>ccanvas 2.3.0 · See <a href="CONTRIBUTING.md">CONTRIBUTING.md</a> to hack on it · <a href="LICENSE">LICENSE</a></sub>
