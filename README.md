@@ -4,8 +4,8 @@
 
 <p></p>
 
-[![Release](https://img.shields.io/badge/release-v2.3.0-d97757?style=flat-square&labelColor=1f1e1d)](https://github.com/DevoidSloth/ccanvas/releases/tag/v2.3.0)
-[![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-e5e0d8?style=flat-square&labelColor=1f1e1d)](#quick-start)
+[![Release](https://img.shields.io/github/v/release/DevoidSloth/ccanvas?style=flat-square&color=d97757&labelColor=1f1e1d)](https://github.com/DevoidSloth/ccanvas/releases/latest)
+[![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-e5e0d8?style=flat-square&labelColor=1f1e1d)](#install)
 [![License](https://img.shields.io/badge/license-Apache--2.0-e5e0d8?style=flat-square&labelColor=1f1e1d)](LICENSE)
 
 *Excalidraw, but the boxes are real terminals, Claude agents, and editors.*
@@ -14,15 +14,12 @@ Spawn shells, Claude agents, editors, and VS Code onto a boundless dark
 surface, then arrange them the way you'd sketch a whiteboard. Every tab is a
 self-contained `.ccnvs` workspace you can save, reopen, and share.
 
-**[Download ccanvas 2.3.0](https://github.com/DevoidSloth/ccanvas/releases/tag/v2.3.0)** for macOS, Windows, and Linux · [What's new](#whats-new-in-23)
+**[Download the latest release](https://github.com/DevoidSloth/ccanvas/releases/latest)** for macOS, Windows, and Linux
 
 </div>
 
 <p align="center">
-  <img src="docs/screenshot.png" alt="ccanvas 2.0: two Claude agents, an editor, a file tree, a terminal, and a note on one canvas" width="100%" />
-</p>
-<p align="center">
-  <sub>Two Claude agents — one just finished, one mid-build — beside an editor, a file tree, a terminal, and a note.</sub>
+  <img src="docs/screenshot.png" alt="Two Claude agents, an editor, a file tree, a terminal, and a note on one canvas" width="100%" />
 </p>
 
 ## Why
@@ -30,147 +27,91 @@ self-contained `.ccnvs` workspace you can save, reopen, and share.
 A terminal multiplexer gives you panes; ccanvas gives you *space*. Lay out a
 fleet of agents the way you'd sketch them on a whiteboard, watch each one's
 status at a glance, and see how full each one's context is. When the canvas
-gets crowded, the **agent roster**, **canvas search**, the **tab finder**, and
-a **tracking camera** that orbits an agent's files keep you oriented.
+gets crowded, layers, focus mode, the agent roster, canvas search and the tab
+finder keep you oriented.
 
-This branch trims the toolbox down to what actually gets used driving
-Claude day to day — agents, terminals, files, diffs, and editors — and
-spends that space on making each of those sharper: a real VS Code, terminal
-fidelity that matches your own shell, and drag‑and‑drop straight into a
+The toolbox stays small on purpose (agents, terminals, files, diffs, and
+editors) and spends its effort on making each of those sharper: a real VS
+Code, terminals that look like your own, and drag-and-drop straight into a
 running agent.
 
 ## What's new in 2.3
 
-| | |
-| --- | --- |
-| 🏠 **Home** | Opens on a home screen of every project you've worked in, each with a tilted minimap of its canvas. Click one to open it; the logo in the top bar brings it back |
-| 🗂️ **Layers** | Several planes on one canvas, all in the same folder, for keeping different work apart. `L` opens an overview of the stack; `⌥1–9` and `⌥↑`/`⌥↓` switch; right-click moves widgets between layers. Hidden layers keep running. By [Ryan Cheng](https://github.com/rzcheng) |
-| 🎯 **Focus mode** | `F` or `⌘⇧↵` makes a widget fill the window; `⌘\` splits it into up to four resizable panes, and a strip along the top switches between your terminals. Based on [Ryan Cheng](https://github.com/rzcheng)'s design |
-| 🎵 **Now playing** | A Spotify / Apple Music player widget with artwork, seek, shuffle, repeat and volume, on macOS and Windows. By [Ryan Cheng](https://github.com/rzcheng) |
+- **Home screen.** Opens on every project you've worked in, each with a
+  minimap of its canvas. The logo in the top bar brings it back.
+- **Layers.** Several planes on one canvas, all in the same folder. `L` opens
+  an overview of the stack; `⌥1–9` switches; hidden layers keep running.
+- **Focus mode.** `F` or `⌘⇧↵` makes a widget fill the window; `⌘\` splits it
+  into up to four panes.
+- **Now playing.** A Spotify and Apple Music player widget, on macOS and Windows.
 
-## What's new in 2.2
+Earlier releases are in the [changelog](CHANGELOG.md).
 
-| | |
-| --- | --- |
-| 🔄 **Updates itself** | The desktop app checks for new releases on launch and every few hours, downloads them in the background, and offers *Restart to update* when one is ready. It never restarts on its own, since that would end running terminals |
+## Install
 
-## What's new in 2.1
-
-| | |
-| --- | --- |
-| 🤖 **Codex agents** | Settings → Agents picks which CLI new agents launch: Claude Code or OpenAI's Codex. Each agent remembers its CLI, so existing agents and older canvases keep opening Claude |
-| 💾 **Canvases live in their folder** | A canvas bound to a folder autosaves to `<folder>/<name>.ccnvs` as you work, and choosing that folder again reopens it, or switches to the tab that already has it open |
-| 🌐 **Links open on the canvas** | Double-click a link in a terminal or agent to open it in a web widget beside it; ⌘/Ctrl-click opens it in your browser |
-
-## What's new in 2.0
-
-| | |
-| --- | --- |
-| ⚡ **Fast with many agents** | Scrolling, typing, switching tabs, and clicking stay responsive with lots of tabs and agents open. Each agent's session transcript is now read a little at a time as it grows, instead of in full every few seconds, and file reads, `git`, and the usage scan no longer hold up the window |
-| ⌨️ **Emacs keeps its keys** | When emacs is running in the focused terminal, shortcuts like `⌃X ⌃F` go to emacs instead of ccanvas |
-| 💬 **A more accurate waiting dot** | An agent shows as waiting only when Claude is actually asking you something, such as a permission prompt or a choice menu, not when a reply merely ends with a question |
-
-**Also new since 1.0**
-
-| | |
-| --- | --- |
-| 🎨 **Settings and colour palettes** | A Settings panel (the gear in the top bar, or `⌘,` on macOS) with six palettes — Claude, Ember, Moss, Slate, Plum, and Mono — and the keys that open the tab finder |
-| 🔎 **Tab finder** | `⌃X ⌃F` opens a bar at the bottom of the window to jump to any tab by name, with Tab completion. Vim keys (`:`, `gt`, `gT`) or a shortcut of your own can be switched on in Settings |
-| 🗂️ **Tabs you can arrange** | Drag tabs to reorder them; a crowded strip squeezes its tabs before it scrolls and keeps the active one in view |
-| 🟣 **A just-finished dot** | An agent's dot turns purple for two minutes after it finishes a turn, in its title bar, the roster, and its zoomed-out card |
-| 📂 **Path autocomplete in the editor** | The editor's file box lists matching files and folders as you type: arrows to move, Tab to complete, Enter to open |
-
-## What this branch adds
-
-| | |
-| --- | --- |
-| 🖥️ **VS Code, embedded** | `⌘⇧V` opens the real VS Code (`code serve-web`) as a widget, scoped to the canvas folder, with extensions from Open VSX — no separate window to manage. Needs the `code` CLI on PATH (VS Code → *Shell Command: Install 'code' command*); works in both the desktop app and the browser build |
-| 🖼️ **Drag & drop into agents** | Drag a file — an image, a screenshot, anything — from Finder/Explorer straight onto a terminal or agent widget; it's pasted in as a path Claude Code reads as an attachment. The widget outlines while you're hovering over it. Desktop app only |
-| 🎨 **Your terminal, not a generic one** | On macOS, terminal widgets pick up your default iTerm2 profile — font, cursor, ANSI palette — so a ccanvas terminal looks like the one you already live in; anything it can't read falls back to the built-in theme, as does every other platform today |
-| 🧠 **Memory panel** | A side dock renders Claude's own cross-session memory for the bound folder as a force-directed graph — nodes, links, and types, read straight from `~/.claude/projects/…/memory/` each time you open it |
-| 🔢 **Hold ⌘ to see terminal numbers** | Hold `⌘` for a beat and every terminal shows the digit that `⌘1`–`⌘9` jumps to; let go and they're gone again |
-| 📛 **Agent titles that stay in sync** | A Claude agent widget adopts the name you `/rename` inside the session, or the title Claude generates after the first prompt, instead of sitting at "claude agent" forever |
-| 🪶 **A slimmer toolbar** | Fewer buttons, same power — the vector-drawing tools and GitHub-issue widgets from upstream are gone from the chrome; the surface is just Claude, a shell, and the files between them |
-
-## Quick start
-
-### Download
-
-Prebuilt installers for **2.3.0** are on the
-[release page](https://github.com/DevoidSloth/ccanvas/releases/tag/v2.3.0):
+Installers are on the [releases page](https://github.com/DevoidSloth/ccanvas/releases/latest):
 
 | Platform | File |
 | --- | --- |
-| macOS (Apple silicon and Intel) | `ccanvas_2.3.0_universal.dmg` |
-| Windows | `ccanvas_2.3.0_x64-setup.exe` or `ccanvas_2.3.0_x64_en-US.msi` |
-| Linux | `ccanvas_2.3.0_amd64.AppImage`, `.deb`, or `ccanvas-2.3.0-1.x86_64.rpm` |
+| macOS (Apple silicon and Intel) | `ccanvas_<version>_universal.dmg` |
+| Windows | `ccanvas_<version>_x64-setup.exe` or `.msi` |
+| Linux | `.AppImage`, `.deb`, or `.rpm` |
 
-**Opening it on macOS:** the app isn't notarized (that needs a paid Apple
-Developer account), so Gatekeeper will flag it as being from an unidentified
-developer the first time you open it. Either right-click `ccanvas.app` →
-*Open* → confirm *Open* in the dialog, or strip the quarantine flag from the
-Terminal:
+**On macOS**, the app isn't notarized, so Gatekeeper flags it the first time
+you open it. Right-click `ccanvas.app` → *Open* and confirm, or clear the
+quarantine flag once:
 
 ```bash
 xattr -cr /Applications/ccanvas.app
 ```
 
-You only need to do this once per download.
+**Updates** install themselves: the app checks on launch and every few hours,
+downloads in the background, and offers *Restart to update* when one is ready.
+It never restarts on its own, so running terminals are safe.
 
-**Updates:** from 2.2.0 on, the desktop app checks for new releases on launch
-(and every few hours), downloads them in the background, and offers *Restart
-to update* once one is ready. Versions before 2.2.0 need one manual install.
+## Build from source
 
-### Build the desktop app (Tauri)
+### Desktop app (Tauri)
 
 ```bash
 npm install
-npm run app        # dev: launches the native window
-npm run app:build  # build an installer → src-tauri/target/release/bundle
-npm run app:install  # macOS: build just the .app and replace /Applications/ccanvas.app
+npm run app          # dev: launches the native window
+npm run app:build    # build an installer → src-tauri/target/release/bundle
+npm run app:install  # macOS: build the .app and replace /Applications/ccanvas.app
 ```
 
-The desktop build is the real thing: native folder/file dialogs, native file
-IO, and an **in-process PTY** per terminal, a real shell with no separate server
-and no WebSocket hop. Requires the Rust toolchain (`rustup`) and, on Windows,
-the WebView2 runtime (preinstalled on Windows 11).
+The desktop build has native folder and file dialogs, native file IO, and an
+in-process PTY per terminal: a real shell with no separate server. It needs
+the Rust toolchain (`rustup`) and, on Windows, the WebView2 runtime
+(preinstalled on Windows 11).
 
 ### Web app
 
 ```bash
-npm run dev        # → http://127.0.0.1:5173
+npm run dev      # → http://127.0.0.1:5173
+npm run server   # optional backend: real shells and folders, on 127.0.0.1:7531
+npm start        # both at once
 ```
 
-In the browser the canvas can't reach the filesystem on its own, so real
-terminals + folders come from an optional local backend (run it in a second
-terminal, or `npm start` to run both at once):
+In the browser, real terminals and folder access come from the optional local
+backend (`node-pty` plus a folder picker and file IO). Without it, terminals
+fall back to a small in-browser shell (the footer pill shows `pty` or `local`)
+and you bind a folder by typing its path. Dropping files onto agents needs the
+desktop app; the VS Code widget works in both.
 
-```bash
-npm run server     # ws + http on 127.0.0.1:7531
-npm start          # runs the pty server and the web app together
-```
-
-The backend gives the browser what the sandbox can't: a real shell per terminal
-widget (via `node-pty`; prebuilt binaries ship for Windows/macOS) and a native
-folder picker + file IO. Each **canvas is bound to a folder**: creating a new
-canvas asks where to put its `.ccnvs`, and that folder becomes the working
-directory every terminal/agent opens in. A **Claude agent** widget is just a
-real terminal in the canvas folder with `claude` already running.
-
-Terminal widgets auto-connect and fall back to a small in-browser shell when the
-backend isn't running; the footer pill shows `pty` (live) or `local`
-(fallback). Without the backend you can still bind a folder by typing a path.
-File drag-and-drop needs the desktop app; the VS Code widget works here too.
-
-## What's in here
+## Features
 
 | Surface | Notes |
 | --- | --- |
+| **Home screen** | Every project you've worked in, with a minimap of each canvas; shown on launch and from the logo in the top bar |
+| **Layers** | Planes on one canvas, in the same folder. `L` opens the stack overview; right-click or `⇧⌥↑`/`⇧⌥↓` moves widgets between layers; hidden layers keep running |
+| **Focus mode** | One widget fills the window, or up to four side by side with draggable dividers; a strip along the top switches terminals |
 | **Infinite canvas** | Pan by dragging empty canvas, middle-dragging, or scrolling with two fingers; smooth zoom with ⌘/Ctrl-scroll or a pinch; dot grid; minimap (toggle it in the bottom-right controls) |
 | **Quick insert** | `Space` opens a command box at the cursor: type a widget name (`agent` `term` `files` `diff` `editor` `note`), optionally followed by an agent's first prompt, a file path, or a note's text |
 | **Command palette** | ⌘/Ctrl-K to spawn widgets, arrange, switch tabs, open panels, insert prompts, run git, export, or jump to a widget |
-| **Widgets** | Claude agent · Terminal · File tree · Git panel · Editor (Monaco) · **VS Code** · Markdown note, plus the Transcript (right-click an agent) and data, figure, and video viewers that open from the file tree or a path clicked in a terminal |
-| **Drag & drop** | Drop a file from the OS onto a terminal or agent to paste its path in — the way you'd hand Claude a screenshot |
+| **Widgets** | Claude agent · Terminal · File tree · Git panel · Editor (Monaco) · **VS Code** · Markdown note · Web page · Now playing (Spotify, Apple Music), plus the Transcript (right-click an agent) and data, figure, and video viewers that open from the file tree or a path clicked in a terminal |
+| **Drag & drop** | Drop a file from the OS onto a terminal or agent to paste its path in, the way you'd hand Claude a screenshot (desktop app) |
+| **Your terminal theme** | On macOS, terminals pick up your default iTerm2 profile: font, cursor, and colours |
 | **Agent orchestration** | Per-agent status dot (idle, working, waiting, just finished), an *N waiting* inbox, idle notifications, broadcast to many, per-agent model/prompt/flags, and colour labels you can filter the canvas by |
 | **Context meter** | Each agent's bar shows how full its context window is (read from its session transcript), with a one-click **compact** past 70% |
 | **Plan usage** | The top-bar pill shows Claude's own session and weekly limit % with reset times, using your Claude Code sign-in (desktop app); falls back to a local token estimate |
@@ -182,7 +123,7 @@ File drag-and-drop needs the desktop app; the VS Code widget works here too.
 | **Prompt library** | Reusable prompt snippets you can insert into the focused agent, drag onto any agent, or manage; persisted like layout templates |
 | **Canvas search** | ⌘/Ctrl-F to search every element's text (titles, notes, paths, URLs, prompts, frame names) and jump to it |
 | **Follow active agent** | A headless camera mode that pans to whichever agent most recently started working |
-| **Settings** | Six colour palettes and the keys that open the tab finder (Emacs on by default; Vim and your own shortcuts are opt-in) |
+| **Settings** | Six colour palettes, the agent CLI (Claude Code or Codex), and the keys that open the tab finder (Emacs on by default; Vim and your own shortcuts are opt-in) |
 | **Arrange** | Group, lock, align, distribute, tidy, copy/paste/duplicate, z-order, snapping guides; arrange terminals by label colour or by folder |
 | **Right-click menus** | Canvas elements (duplicate, copy, lock, group, z-order, delete), agents (track, open transcript, label), file-tree rows (open in the editor or a viewer, open with the default app, **reveal in Explorer/Finder**, copy path), tabs (pin, rename, close), empty canvas (paste, select all, reveal folder) |
 | **Tabs** | Multiple `.ccnvs` workspaces open at once, each bound to its own folder; drag to reorder, pin the ones you keep, jump with the tab finder |
@@ -250,18 +191,23 @@ terminal untouched; on Windows and Linux they use Ctrl.
 | ⌘/Ctrl + `0` `+` `-` | 100% / zoom in / zoom out |
 | `\` | zoom to the selection, or fit everything |
 | `Delete` / `Backspace` | delete selection |
-| `Esc` | clear the selection |
+| `Esc` | clear the selection, or leave focus mode |
+| `L`, or `⌃⌘↑` from anywhere | layers overview |
+| `⌥1`–`9` · `⌥↑` / `⌥↓` | jump to a layer · step up / down |
+| `⇧⌥↑` / `⇧⌥↓` | move the selection up / down a layer |
+| `F`, or ⌘/Ctrl + `Shift Enter` | focus the selected widget |
+| ⌘/Ctrl + `\` | in focus mode, split in the next widget |
 | click | use a terminal, agent, editor, or other live widget |
 | double-click | rename a widget or tab · edit text |
 
 ## Stack
 
-Vite · React · TypeScript · Zustand · xterm.js · Monaco · **Tauri 2** (Rust). The
-same frontend runs as a native desktop app or in the browser; native
+Vite, React, TypeScript, Zustand, xterm.js, Monaco, and **Tauri 2** (Rust).
+The same frontend runs as a native desktop app or in the browser; native
 capabilities sit behind a small abstraction that picks the best available
 backend.
 
-## Architecture notes
+## Architecture
 
 - **`src/store/workspace.ts`**: single Zustand store; the active workspace is the
   source of truth and what serializes to `.ccnvs`.
@@ -284,6 +230,16 @@ backend.
 - **`src/lib/tracker.ts`**: the tracking camera, which polls a transcript, spawns
   satellite viewers in an orbit, and keeps the camera framed.
 - **`src/lib/checkpoints.ts`**: git-backed working-tree checkpoints.
+- **`src/lib/layers.ts`** and **`src/ui/LayerOverview.tsx`**: the layer model
+  (elements carry a `layer` id; single-layer canvases save as before) and the
+  animated stack overview.
+- **`src/lib/focus.ts`** and **`src/ui/FocusStrip.tsx`**: focus mode's pane
+  geometry, shortcuts, and top strip.
+- **`src/lib/projects.ts`** and **`src/ui/Home.tsx`**: the recent-projects list
+  and the home screen.
+- **`src/lib/nowplaying.ts`** and **`src-tauri/src/nowplaying.rs`**: Now
+  playing, read over AppleScript on macOS and from the system media controls on
+  Windows.
 - **`src/lib/settings.ts`** and **`src/ui/Minibuffer.tsx`**: colour palettes,
   tab-finder keys, and the tab finder itself.
 - **`src-tauri/`**: the Rust app: `src/pty.rs` (a `portable-pty` shell per widget,
@@ -303,5 +259,5 @@ backend.
 - [Ryan Cheng](https://github.com/rzcheng): layers and the layers overview, the Now playing widget, and the design of focus mode.
 
 <div align="center">
-<sub>ccanvas 2.3.0 · See <a href="CONTRIBUTING.md">CONTRIBUTING.md</a> to hack on it · <a href="LICENSE">LICENSE</a></sub>
+<sub>See <a href="CONTRIBUTING.md">CONTRIBUTING.md</a> to hack on it · <a href="CHANGELOG.md">Changelog</a> · <a href="LICENSE">License</a></sub>
 </div>

@@ -1,36 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
-import type { WidgetElement, WidgetKind } from '../lib/types'
+import type { WidgetElement } from '../lib/types'
 import { WIDGET_ACCENT, AGENT_COLORS, claudeColorName } from '../lib/types'
 import { useStore, selectActive } from '../store/workspace'
 import { elementBounds, edgeLines, snapValue } from '../lib/geometry'
 import {
   IconClose,
-  IconNote,
-  IconTerminal,
-  IconWeb,
-  IconAgent,
-  IconFiles,
-  IconDiff,
-  IconEditor,
-  IconDoc,
-  IconLog,
   IconLock,
   IconTag,
   IconSettings,
-  IconPr,
-  IconRun,
-  IconIssue,
-  IconChecks,
-  IconDatabase,
-  IconData,
-  IconPlot,
-  IconChat,
-  IconVideo,
-  IconClaude,
-  IconMusic,
   IconFocus,
   IconUnfocus,
-  IconInfo,
 } from '../ui/icons'
 import { useAgents, useDisplayStatus, sendTo, sendPrompt, isLive as isSessionLive, type AgentMetrics } from '../lib/agents'
 import { useAgentContext } from '../lib/context'
@@ -57,33 +36,10 @@ import { VideoBody } from './VideoBody'
 import { MediaInfoBody } from './MediaInfoBody'
 import { ClaudeBody } from './ClaudeBody'
 import { NowPlayingBody } from './NowPlayingBody'
+import { KIND_ICON } from './widgetIcons'
 import { focusBox, paneBoxes, useViewportSize, worldStyle } from '../lib/focus'
 import { WidgetErrorBoundary } from '../ui/WidgetErrorBoundary'
 
-const KIND_ICON: Record<WidgetKind, (p: { className?: string; size?: number }) => JSX.Element> = {
-  terminal: IconTerminal,
-  agent: IconAgent,
-  web: IconWeb,
-  note: IconNote,
-  files: IconFiles,
-  diff: IconDiff,
-  editor: IconEditor,
-  vscode: IconEditor,
-  doc: IconDoc,
-  log: IconLog,
-  pr: IconPr,
-  issues: IconIssue,
-  runs: IconChecks,
-  runner: IconRun,
-  sql: IconDatabase,
-  data: IconData,
-  plot: IconPlot,
-  transcript: IconChat,
-  video: IconVideo,
-  mediainfo: IconInfo,
-  claude: IconClaude,
-  nowplaying: IconMusic,
-}
 
 const MIN_W = 220
 const MIN_H = 150
