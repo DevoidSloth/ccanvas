@@ -51,6 +51,9 @@ const DRAG_THRESHOLD = 3
 // no-op move handler for widgets on inactive (hidden) tabs
 const NOOP = () => {}
 
+// how far (screen px) inactive tab layers are shifted to sit out of view
+const OFFSCREEN = -100_000
+
 // element types an arrow endpoint can bind to
 const BINDABLE = new Set(['widget', 'image', 'frame', 'rect', 'ellipse', 'text'])
 
@@ -1026,11 +1029,17 @@ export function Canvas() {
             key={tab.id}
             className="canvas__world"
             style={{
-              transform: `translate(${tab.camera.x}px, ${tab.camera.y}px) scale(${tab.camera.zoom})`,
+              // inactive tabs are parked far off-screen: xterm watches its own
+              // visibility with an IntersectionObserver and stops painting
+              // while out of view, so background agents streaming output cost
+              // only parsing, not a DOM repaint per frame. It repaints in full
+              // when the tab comes back. (visibility:hidden alone still counts
+              // as "in view", so every hidden terminal kept rendering.)
+              transform: `translate(${tab.camera.x + (isActiveTab ? 0 : OFFSCREEN)}px, ${tab.camera.y}px) scale(${tab.camera.zoom})`,
               // lets zoomed-out terminal cards size their text in screen px
               ['--z' as string]: tab.camera.zoom,
               // hidden (not display:none) so xterm keeps real dimensions and
-              // renders correctly even on inactive tabs — it just stays invisible
+              // its live session; it just stays invisible
               visibility: isActiveTab ? undefined : 'hidden',
             }}
           >

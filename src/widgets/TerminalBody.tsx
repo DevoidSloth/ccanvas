@@ -5,7 +5,7 @@ import '@xterm/xterm/css/xterm.css'
 import type { WidgetElement } from '../lib/types'
 import { claudeColorName } from '../lib/types'
 import { connectPty, type Term } from '../lib/terminal'
-import { useStore, selectActive } from '../store/workspace'
+import { useStore, selectActive, type Store } from '../store/workspace'
 import { findFilePaths, widgetKindForFile } from '../lib/filetypes'
 import { resolvePath, baseName } from '../lib/backend'
 import {
@@ -59,6 +59,12 @@ function patchMouseScale(term: Terminal) {
   ms.__scalePatched = true
 }
 
+/** Zoom of the tab holding widget `id` (the active tab's if it isn't found). */
+function ownZoom(s: Store, id: string): number {
+  const tab = s.tabs.find((t) => t.elements.some((e) => e.id === id))
+  return (tab ?? selectActive(s)).camera.zoom
+}
+
 // Terminal widget. Prefers a real shell — the in-process PTY under Tauri, or the
 // optional WebSocket bridge in the browser. Falls back to a tiny in-browser
 // shell when neither is available. Agent widgets auto-launch `claude`.
@@ -89,7 +95,7 @@ export function TerminalBody({
   // Tracks the live zoom EXACTLY so the inner `scale(1/k)` cancels the world's
   // `scale(zoom)` — see the zoom-tracking effect for why selection needs k===zoom.
   const [k, setK] = useState(() => {
-    const b = Math.max(1, selectActive(useStore.getState()).camera.zoom)
+    const b = Math.max(1, ownZoom(useStore.getState(), el.id))
     kRef.current = b
     return b
   })
@@ -655,7 +661,9 @@ export function TerminalBody({
   useEffect(() => {
     let t: ReturnType<typeof setTimeout> | null = null
     const unsub = useStore.subscribe((s) => {
-      const nk = Math.max(1, selectActive(s).camera.zoom)
+      // this terminal's own tab, not the active one: switching tabs must not
+      // re-measure (and resize) every terminal on every other tab
+      const nk = Math.max(1, ownZoom(s, el.id))
       // ignore sub-percent drift so unrelated state churn doesn't re-measure
       if (Math.abs(nk - kRef.current) < 0.01) return
       if (t) clearTimeout(t)

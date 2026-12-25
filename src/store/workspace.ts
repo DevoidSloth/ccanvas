@@ -240,6 +240,8 @@ export type Store = {
   addElement: (el: CanvasElement) => void
   addElements: (els: CanvasElement[]) => void
   updateElement: (id: string, patch: Partial<CanvasElement>) => void
+  /** flag terminals (on any tab) that have had Claude running in them */
+  markRanClaude: (ids: string[]) => void
   mutateElement: (id: string, fn: (el: CanvasElement) => void) => void
   removeElements: (ids: string[]) => void
   /** spawn a widget centred at (x,y); returns the new element id */
@@ -649,6 +651,22 @@ export const useStore = create<Store>((set, get) => ({
         dirty: true,
       })),
     ),
+
+  markRanClaude: (ids) =>
+    set((s) => {
+      const want = new Set(ids)
+      const needs = (e: CanvasElement) =>
+        e.type === 'widget' && e.kind === 'terminal' && want.has(e.id) && !e.ranClaude
+      if (!s.tabs.some((t) => t.elements.some(needs))) return s
+      // display metadata, not an edit: the tab isn't marked dirty
+      return {
+        tabs: s.tabs.map((t) =>
+          t.elements.some(needs)
+            ? { ...t, elements: t.elements.map((e) => (needs(e) ? { ...e, ranClaude: true } : e)) }
+            : t,
+        ),
+      }
+    }),
 
   updateElement: (id, patch) =>
     set((s) =>

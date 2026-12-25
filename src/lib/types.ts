@@ -186,6 +186,9 @@ export type WidgetElement = Base & {
   /** set true after claude has been launched once for this agent's session,
    *  so subsequent opens use `claude --resume <sessionId>` */
   agentStarted?: boolean
+  /** a plain terminal that has had Claude Code running in it; keeps it in the
+   *  Agents panel after Claude exits, like an agent widget */
+  ranClaude?: boolean
   // agent launch config (agent widgets)
   model?: string // e.g. "opus", "sonnet"; appended as --model
   agentPrompt?: string // initial prompt typed after launch

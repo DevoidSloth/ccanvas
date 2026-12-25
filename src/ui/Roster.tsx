@@ -3,12 +3,45 @@ import { viewCenter } from '../lib/view'
 import { useStore } from '../store/workspace'
 import { useAgents, useDisplayStatus, sendPrompt } from '../lib/agents'
 import { watchTranscriptSummary } from '../lib/transcript'
+import { useClaudeTerminals } from '../lib/terminal'
 import type { WidgetElement, Workspace } from '../lib/types'
 import { IconClose, IconBroadcast } from './icons'
 import '../styles/agent-tools.css'
 
 
-type Row = { agent: WidgetElement; tab: Workspace }
+/** `exited`: a terminal whose Claude has quit back to the shell */
+type Row = { agent: WidgetElement; tab: Workspace; exited?: boolean }
+
+/** Every agent across all tabs: agent widgets, plus plain terminals that have
+ *  run Claude Code (someone typed `claude` into a shell). A terminal stays
+ *  listed after Claude exits, as an agent widget does; its dot goes grey. */
+export function useAgentRows(): Row[] {
+  const tabs = useStore((s) => s.tabs)
+  const termIds = useMemo(
+    () =>
+      tabs.flatMap((t) =>
+        t.elements.filter((e) => e.type === 'widget' && e.kind === 'terminal').map((e) => e.id),
+      ),
+    [tabs],
+  )
+  const claudeTerms = useClaudeTerminals(termIds)
+  const markRanClaude = useStore((s) => s.markRanClaude)
+  useEffect(() => {
+    if (claudeTerms.size) markRanClaude([...claudeTerms])
+  }, [claudeTerms, markRanClaude])
+  return useMemo(() => {
+    const out: Row[] = []
+    for (const tab of tabs)
+      for (const e of tab.elements)
+        if (e.type === 'widget' && (e.kind === 'agent' || (e.kind === 'terminal' && (e.ranClaude || claudeTerms.has(e.id)))))
+          out.push({ agent: e, tab, exited: e.kind === 'terminal' && !claudeTerms.has(e.id) })
+    return out
+  }, [tabs, claudeTerms])
+}
+
+/** A terminal's title is usually just "terminal"; say it's Claude in one. */
+const rowName = (e: WidgetElement) =>
+  e.kind === 'terminal' && (!e.title || e.title === 'terminal') ? 'claude (terminal)' : e.title
 
 /** Each agent's latest reply, read from its session transcript. The terminal
  *  tail is full of TUI chrome (spinners, hints, box drawing), so it isn't used. */
@@ -43,18 +76,19 @@ function useLastMessages(rows: Row[]): Record<string, string> {
 // line, click-to-focus, and a composer that sends to one agent or broadcasts to
 // all. The spatial canvas is great for layout but poor at "is anything stuck?" —
 // this is the at-scale answer.
-function RosterDot({ id }: { id: string }) {
-  const st = useDisplayStatus(id) ?? 'off'
+function RosterDot({ id, exited }: { id: string; exited?: boolean }) {
+  const shown = useDisplayStatus(id) ?? 'off'
+  // the shell is live, but Claude isn't running in it any more
+  const st = exited ? 'off' : shown
   return (
     <span
       className={`agent-dot agent-dot--${st}`}
-      title={st === 'done' ? 'just finished' : st}
+      title={exited ? 'Claude exited' : st === 'done' ? 'just finished' : st}
     />
   )
 }
 
 export function Roster() {
-  const tabs = useStore((s) => s.tabs)
   const activeTabId = useStore((s) => s.activeTabId)
   const switchTab = useStore((s) => s.switchTab)
   const setCamera = useStore((s) => s.setCamera)
@@ -68,13 +102,7 @@ export function Roster() {
   const [text, setText] = useState('')
   const [target, setTarget] = useState<string | null>(null) // agent id, or null = all
 
-  const rows = useMemo<Row[]>(() => {
-    const out: Row[] = []
-    for (const tab of tabs)
-      for (const e of tab.elements)
-        if (e.type === 'widget' && e.kind === 'agent') out.push({ agent: e, tab })
-    return out
-  }, [tabs])
+  const rows = useAgentRows()
   const lastMessage = useLastMessages(rows)
 
   const focus = (row: Row) => {
@@ -96,7 +124,11 @@ export function Roster() {
   const send = () => {
     const body = text.trim()
     if (!body) return
-    const ids = target ? [target] : rows.map((r) => r.agent.id)
+    // never type into a bare shell: a terminal whose Claude exited would run
+    // the message as a command
+    const ids = rows
+      .filter((r) => !r.exited && (target ? r.agent.id === target : true))
+      .map((r) => r.agent.id)
     let delivered = 0
     for (const id of ids) if (sendPrompt(id, body)) delivered++
     if (delivered) setText('')
@@ -104,7 +136,7 @@ export function Roster() {
 
   const targetLabel =
     target && rows.find((r) => r.agent.id === target)
-      ? rows.find((r) => r.agent.id === target)!.agent.title
+      ? rowName(rows.find((r) => r.agent.id === target)!.agent)
       : 'all agents'
 
   return (
@@ -131,10 +163,10 @@ export function Roster() {
               className={`roster__row${target === row.agent.id ? ' roster__row--target' : ''}`}
               onClick={() => focus(row)}
             >
-              <RosterDot id={row.agent.id} />
+              <RosterDot id={row.agent.id} exited={row.exited} />
               <div className="roster__main">
                 <div className="roster__top">
-                  <span className="roster__name">{row.agent.title}</span>
+                  <span className="roster__name">{rowName(row.agent)}</span>
                   {row.tab.id !== activeTabId && (
                     <span className="roster__tab">{row.tab.name}</span>
                   )}

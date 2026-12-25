@@ -18,6 +18,7 @@ import {
   IconMore,
 } from './icons'
 import { UsagePill } from './UsagePill'
+import { useAgentRows } from './Roster'
 import { openContextMenu } from './ContextMenu'
 
 // On macOS the window's title bar is overlaid by this bar, so leave room for
@@ -291,14 +292,10 @@ const PANELS: { id: SidePanel; label: string; title: string; icon: React.ReactNo
 // The panel buttons. When the window is narrow the stylesheet hides them and
 // shows a single ⋯ button instead, which lists every panel in a menu.
 function Tools() {
-  const tabs = useStore((s) => s.tabs)
   const openPanel = useStore((s) => s.openPanel)
   const togglePanel = useStore((s) => s.togglePanel)
 
-  const agentCount = tabs.reduce(
-    (n, t) => n + t.elements.filter((e) => e.type === 'widget' && e.kind === 'agent').length,
-    0,
-  )
+  const agentCount = useAgentRows().length
   const on = (b: boolean) => `tb-icon${b ? ' tb-icon--on' : ''}`
 
   const moreMenu = (e: React.MouseEvent<HTMLButtonElement>) => {

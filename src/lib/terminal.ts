@@ -9,6 +9,7 @@
 // hot-reload instead of spawning a fresh one — see src-tauri/src/pty.rs. The
 // shell is only torn down by `killPty`, which the store calls on real deletion.
 
+import { useEffect, useState } from 'react'
 import { invoke } from '@tauri-apps/api/core'
 import { listen, type UnlistenFn } from '@tauri-apps/api/event'
 import { isTauri } from './backend'
@@ -185,6 +186,46 @@ export function inEmacs(target: EventTarget | null): boolean {
   const id = terminalIdOf(target)
   const name = id ? foreground.get(id) : undefined
   return !!name && /^emacs/i.test(name)
+}
+
+/** Is Claude Code the foreground program of terminal `id`? The native install
+ *  names its process after its version ("2.1.311"). With no foreground info
+ *  (the browser build, or before the first refresh) this returns `fallback`. */
+export function claudeInForeground(id: string, fallback: boolean): boolean {
+  const name = foreground.get(id)
+  return name ? /^(claude|\d+\.\d+\.\d+)$/.test(name) : fallback
+}
+
+/** Which of the terminals `ids` have Claude Code in the foreground, re-checked
+ *  every two seconds. The PTYs live in Rust, so this covers terminals on
+ *  background tabs too. Lets the Agents panel list a `claude` started by hand
+ *  in a plain terminal. Always empty in the browser build (no foreground info). */
+export function useClaudeTerminals(ids: string[]): Set<string> {
+  const key = ids.join(',')
+  const [found, setFound] = useState<Set<string>>(() => new Set())
+  useEffect(() => {
+    if (!isTauri() || ids.length === 0) {
+      setFound((cur) => (cur.size ? new Set() : cur))
+      return
+    }
+    let live = true
+    const poll = async () => {
+      await Promise.all(ids.map(refreshForeground))
+      if (!live) return
+      const next = ids.filter((id) => claudeInForeground(id, false))
+      setFound((cur) =>
+        cur.size === next.length && next.every((id) => cur.has(id)) ? cur : new Set(next),
+      )
+    }
+    void poll()
+    const timer = setInterval(poll, 2000)
+    return () => {
+      live = false
+      clearInterval(timer)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key])
+  return found
 }
 
 if (isTauri()) {
