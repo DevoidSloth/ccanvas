@@ -1,3 +1,4 @@
+import { toggleFocus } from '../lib/focus'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { viewport, viewCenter, cycleTerminal } from '../lib/view'
 import { useStore, selectActive } from '../store/workspace'
@@ -78,6 +79,7 @@ const SPAWNABLE: { kind: WidgetKind; label: string }[] = [
   { kind: 'editor', label: 'Editor' },
   { kind: 'vscode', label: 'VS Code' },
   { kind: 'note', label: 'Note' },
+  { kind: 'nowplaying', label: 'Now playing (music)' },
 ]
 
 const AGENT_MODELS = ['opus', 'sonnet', 'haiku']
@@ -252,6 +254,10 @@ export function CommandPalette() {
 
     // canvas / file
     out.push(
+      { id: 'home', label: 'Home: all projects', group: 'Canvas', run: () => s.setHomeOpen(true) },
+      { id: 'layers', label: 'Layers overview', hint: 'L', group: 'Canvas', run: () => s.setLayerOverview(true) },
+      { id: 'layer-new', label: 'New layer', group: 'Canvas', run: () => void s.newLayer({ activate: true }) },
+      { id: 'focus', label: s.focus ? 'Leave focus mode' : 'Focus mode', hint: '⌘⇧↵', group: 'Canvas', run: () => void toggleFocus() },
       { id: 'save', label: 'Save canvas', hint: '⌘S', group: 'Canvas', run: () => void s.saveActive() },
       { id: 'save-as', label: 'Save canvas as…', group: 'Canvas', run: () => void s.saveActive(true) },
       { id: 'open', label: 'Open .ccnvs…', hint: '⌘O', group: 'Canvas', run: () => void s.openFile() },

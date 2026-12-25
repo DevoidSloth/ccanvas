@@ -5,9 +5,9 @@ import '@xterm/xterm/css/xterm.css'
 import type { WidgetElement } from '../lib/types'
 import { claudeColorName } from '../lib/types'
 import { connectPty, type Term } from '../lib/terminal'
-import { useStore, selectActive, type Store } from '../store/workspace'
-import { findFilePaths, widgetKindForFile } from '../lib/filetypes'
-import { resolvePath, baseName } from '../lib/backend'
+import { useStore, selectActive } from '../store/workspace'
+import { findFilePaths, findUrls, widgetKindForFile } from '../lib/filetypes'
+import { resolvePath, baseName, openExternal } from '../lib/backend'
 import {
   useAgents,
   registerTransport,
@@ -59,12 +59,6 @@ function patchMouseScale(term: Terminal) {
   ms.__scalePatched = true
 }
 
-/** Zoom of the tab holding widget `id` (the active tab's if it isn't found). */
-function ownZoom(s: Store, id: string): number {
-  const tab = s.tabs.find((t) => t.elements.some((e) => e.id === id))
-  return (tab ?? selectActive(s)).camera.zoom
-}
-
 // Terminal widget. Prefers a real shell — the in-process PTY under Tauri, or the
 // optional WebSocket bridge in the browser. Falls back to a tiny in-browser
 // shell when neither is available. Agent widgets auto-launch `claude`.
@@ -95,7 +89,7 @@ export function TerminalBody({
   // Tracks the live zoom EXACTLY so the inner `scale(1/k)` cancels the world's
   // `scale(zoom)` — see the zoom-tracking effect for why selection needs k===zoom.
   const [k, setK] = useState(() => {
-    const b = Math.max(1, ownZoom(useStore.getState(), el.id))
+    const b = Math.max(1, selectActive(useStore.getState()).camera.zoom)
     kRef.current = b
     return b
   })
@@ -112,6 +106,7 @@ export function TerminalBody({
 
   const mutateElement = useStore((s) => s.mutateElement)
   const isAgent = el.kind === 'agent'
+  const isCodex = isAgent && el.cli === 'codex'
   const cwd = el.cwd || '~'
 
   // command run once the shell is live. Agents launch claude bound to a stable
@@ -120,6 +115,14 @@ export function TerminalBody({
   // (`--session-id`); a reopened agent resumes it (`--resume`). Model and
   // skip-permission flags are appended. Reused by the resume self-heal path.
   const buildAgentLaunch = (sessionId: string | undefined, started: boolean) => {
+    // Codex picks its own session ids, so there's no stable id to pin or
+    // resume: every launch (including a reopen) starts a fresh session.
+    if (isCodex) {
+      const flags: string[] = ['codex']
+      if (el.model) flags.push(`--model ${el.model}`)
+      if (el.skipPermissions) flags.push('--dangerously-bypass-approvals-and-sandbox')
+      return flags.join(' ')
+    }
     const base = sessionId
       ? started
         ? `claude --resume ${sessionId}`
@@ -148,6 +151,12 @@ export function TerminalBody({
       drawBoldTextInBrightColors: profile?.boldIsBright ?? true,
       allowProposedApi: true,
       theme: { ...DEFAULT_THEME, ...profile?.theme },
+      // OSC 8 hyperlinks (Claude Code prints its links this way): same rules
+      // as plain URLs below, instead of xterm's default confirm() + new window
+      linkHandler: {
+        activate: (ev, text) => onUrlClick(ev, text),
+        allowNonHttpProtocols: false,
+      },
     })
     const fit = new FitAddon()
     term.loadAddon(fit)
@@ -192,6 +201,47 @@ export function TerminalBody({
       )
     }
 
+    // ---- clickable URLs ----
+    // Double-click a link to open it in a ccanvas web widget beside this
+    // terminal (a single click is left alone so selecting text still works);
+    // ⌘/Ctrl-click opens it in the system browser instead.
+    const openUrlInCanvas = (url: string) => {
+      const store = useStore.getState()
+      const ws = store.active()
+      if (!ws) return
+      const self =
+        (ws.elements.find((e) => e.id === el.id) as WidgetElement | undefined) ?? el
+      const existing = ws.elements.find(
+        (e): e is WidgetElement => e.type === 'widget' && e.kind === 'web' && e.url === url,
+      )
+      if (existing) {
+        store.setSelection([existing.id])
+        store.bringToFront([existing.id])
+        store.setActiveWidget(existing.id)
+        return
+      }
+      let title = url
+      try {
+        title = new URL(url).host
+      } catch {
+        /* keep the raw url */
+      }
+      const n = openCountRef.current++
+      const w = 960
+      const h = 680
+      store.spawnWidget(
+        'web',
+        self.x + self.w + 40 + w / 2 + (n % 5) * 30,
+        self.y + h / 2 + (n % 5) * 30,
+        { url, title, w, h },
+      )
+    }
+    function onUrlClick(ev: MouseEvent, url: string) {
+      if (!/^https?:\/\//i.test(url)) return
+      if (ev.metaKey || ev.ctrlKey) void openExternal(url)
+      else if (ev.detail >= 2) openUrlInCanvas(url)
+    }
+
     const linkProvider = term.registerLinkProvider({
       provideLinks(bufferLineNumber, callback) {
         const bufLine = term.buffer.active.getLine(bufferLineNumber - 1)
@@ -199,13 +249,37 @@ export function TerminalBody({
           callback(undefined)
           return
         }
-        const matches = findFilePaths(bufLine.translateToString(true))
-        if (!matches.length) {
+        const text = bufLine.translateToString(true)
+        const matches = findFilePaths(text)
+        // URLs: search the whole soft-wrapped line so a long link that wraps
+        // onto the next rows is clickable along its full length
+        const buf = term.buffer.active
+        const cols = term.cols
+        let first = bufferLineNumber - 1
+        while (first > 0 && buf.getLine(first)?.isWrapped) first--
+        let last = bufferLineNumber - 1
+        while (buf.getLine(last + 1)?.isWrapped) last++
+        let joined = ''
+        for (let y = first; y <= last; y++)
+          joined += buf.getLine(y)?.translateToString(y === last) ?? ''
+        // string offset → 1-based cell position (assumes one cell per char)
+        const at = (i: number) => ({ x: (i % cols) + 1, y: first + Math.floor(i / cols) + 1 })
+        const urls = findUrls(joined).filter((u) => {
+          const a = at(u.index).y
+          const b = at(u.index + u.length - 1).y
+          return a <= bufferLineNumber && bufferLineNumber <= b
+        })
+        if (!matches.length && !urls.length) {
           callback(undefined)
           return
         }
-        callback(
-          matches.map((mt) => ({
+        callback([
+          ...urls.map((u) => ({
+            text: u.url,
+            range: { start: at(u.index), end: at(u.index + u.length - 1) },
+            activate: (ev: MouseEvent, url: string) => onUrlClick(ev, url),
+          })),
+          ...matches.map((mt) => ({
             text: mt.path,
             // ranges are 1-based; end.x is the last cell of the link (inclusive)
             range: {
@@ -214,7 +288,7 @@ export function TerminalBody({
             },
             activate: () => openFileFromTerminal(mt.path),
           })),
-        )
+        ])
       },
     })
 
@@ -381,7 +455,7 @@ export function TerminalBody({
     // doesn't exist locally (shared .ccnvs, deleted transcript, or a session
     // that never persisted) claude errors out — we detect that and self-heal
     // into a fresh session instead of leaving a dead agent.
-    const watchSession = isAgent && !!el.sessionId
+    const watchSession = isAgent && !isCodex && !!el.sessionId
     const FAIL_INUSE = /already in use|already exists/i
     const FAIL_MISSING =
       /no conversation found|couldn'?t find (a |the )?(matching )?session|session .*(not found|does not exist|is invalid|was not found)/i
@@ -605,7 +679,8 @@ export function TerminalBody({
           // timing); these fire when Claude is detected ready (see onSettle).
           if (!t.reused) {
             const cn = claudeColorName(el.color)
-            if (el.color && cn !== 'default')
+            // /color is a Claude Code command; codex has no equivalent
+            if (!isCodex && el.color && cn !== 'default')
               launchTasks.push({ data: `/color ${cn}`, enter: true })
             // first launch only: the initial prompt (no \r so you can review it)
             if (!el.agentStarted && el.agentPrompt)
@@ -658,25 +733,31 @@ export function TerminalBody({
   // almost always and the selection highlight drifted a line or two below the
   // cursor on zoom-in. Track zoom exactly; floor at 1 (don't shrink below the
   // base font — keeps ≤100% behaviour and avoids flaky tiny-font measurement).
+  // Only while shown: the live zoom belongs to whichever tab and layer is up, so
+  // following it while hidden would re-measure (and maybe resize) every terminal
+  // everywhere on each switch. Hidden ones keep their factor and catch up here.
   useEffect(() => {
+    if (!visible) return
     let t: ReturnType<typeof setTimeout> | null = null
-    const unsub = useStore.subscribe((s) => {
-      // this terminal's own tab, not the active one: switching tabs must not
-      // re-measure (and resize) every terminal on every other tab
-      const nk = Math.max(1, ownZoom(s, el.id))
-      // ignore sub-percent drift so unrelated state churn doesn't re-measure
-      if (Math.abs(nk - kRef.current) < 0.01) return
+    const zoomNow = () => Math.max(1, selectActive(useStore.getState()).camera.zoom)
+    // ignore sub-percent drift so unrelated state churn doesn't re-measure
+    const stale = () => Math.abs(zoomNow() - kRef.current) >= 0.01
+    const apply = () => {
+      if (!stale()) return
+      kRef.current = zoomNow()
+      setK(kRef.current)
+    }
+    apply()
+    const unsub = useStore.subscribe(() => {
+      if (!stale()) return
       if (t) clearTimeout(t)
-      t = setTimeout(() => {
-        kRef.current = nk
-        setK(nk)
-      }, 150)
+      t = setTimeout(apply, 150)
     })
     return () => {
       if (t) clearTimeout(t)
       unsub()
     }
-  }, [])
+  }, [visible])
 
   // apply the supersample factor: bigger font into a counter-scaled, k× sized
   // host keeps the same cols/rows (no shell reflow) but renders at k× pixels

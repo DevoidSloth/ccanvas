@@ -36,6 +36,7 @@ export type WidgetKind =
   | 'video'
   | 'mediainfo'
   | 'claude'
+  | 'nowplaying'
 
 type Base = {
   id: string
@@ -51,6 +52,9 @@ type Base = {
   /** elements spawned by the agent-tracking camera carry the tracked agent's id,
    *  so "stop & clear" can remove the orbit (satellite widgets + their arrows) */
   trackOf?: string
+  /** the layer this element sits on (lib/layers.ts). Missing = the base layer,
+   *  so files from before layers existed load unchanged. */
+  layer?: string
 }
 
 export type DrawElement = Base & {
@@ -190,6 +194,8 @@ export type WidgetElement = Base & {
    *  Agents panel after Claude exits, like an agent widget */
   ranClaude?: boolean
   // agent launch config (agent widgets)
+  /** which CLI this agent runs; absent means claude (canvases saved before codex support) */
+  cli?: 'claude' | 'codex'
   model?: string // e.g. "opus", "sonnet"; appended as --model
   agentPrompt?: string // initial prompt typed after launch
   skipPermissions?: boolean // pass --dangerously-skip-permissions
@@ -213,6 +219,20 @@ export type CanvasElement =
 
 export type Camera = { x: number; y: number; zoom: number }
 
+/**
+ * One plane in a tab's stack of layers. A layer can be its own project: with a
+ * `dir`, new widgets on it open in that folder instead of the tab's. `camera`
+ * remembers where you were looking the last time you left the layer.
+ */
+export type Layer = {
+  id: string
+  name: string
+  /** absolute folder for this layer's widgets; missing = the tab's folder */
+  dir?: string
+  /** the view to restore when switching back to this layer */
+  camera?: Camera
+}
+
 export type Workspace = {
   id: string
   name: string
@@ -226,6 +246,11 @@ export type Workspace = {
   dirty?: boolean
   /** pinned tabs sit first in the tab strip and can't be closed until unpinned */
   pinned?: boolean
+  /** the tab's stack of layers, bottom first. Materialised only once a second
+   *  layer exists; missing = one implicit base layer. */
+  layers?: Layer[]
+  /** the layer being shown and edited; `camera` above is its view */
+  activeLayerId?: string
 }
 
 /** On-disk shape of a .ccnvs file */
@@ -235,6 +260,10 @@ export type CcnvsFile = {
   name: string
   camera: Camera
   elements: CanvasElement[]
+  /** written only when the canvas has two or more layers (still version 1:
+   *  older builds ignore it and show every element on one plane) */
+  layers?: Layer[]
+  activeLayer?: string
 }
 
 /** A reusable layout of widgets spawned together onto a fresh canvas. */
@@ -256,6 +285,7 @@ export type Template = {
     model?: string
     agentPrompt?: string
     skipPermissions?: boolean
+    cli?: 'claude' | 'codex'
   }>
 }
 
@@ -288,6 +318,7 @@ export const WIDGET_ACCENT: Record<WidgetKind, string> = {
   video: '#e0708a',
   mediainfo: '#e0899b',
   claude: '#d98a5a',
+  nowplaying: '#7fb58a',
 }
 
 /** Agent accent colours, each mapped to a valid Claude Code `/color` name. */

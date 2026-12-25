@@ -55,8 +55,9 @@ npm run app:build  # produce native installers in src-tauri/target/release/bundl
 | `src-tauri/`             | The Rust desktop app (`pty.rs`, `files.rs`, `watch.rs`)         |
 | `server/pty-server.mjs`  | Optional web-mode PTY + file backend                            |
 
-See the **Architecture notes** in the [README](./README.md#architecture-notes)
-for how the pieces fit together.
+See **Architecture** in the [README](./README.md#architecture) for how the
+pieces fit together, and [AGENTS.md](./AGENTS.md) for the rules that keep them
+working (it's written for AI coding agents, but it's the most complete list).
 
 ## Making changes
 
